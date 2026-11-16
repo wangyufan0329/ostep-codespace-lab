@@ -87,3 +87,17 @@ Ran: ./x86.py -p looping-race-nolock.s -t 2 -a bx=3 -M 2000 -c. Thread 0 looped 
 Analysis / 分析:
 The prediction was correct. Each thread loops three times because -a bx=3 gives each thread its own bx = 3, and the loop runs while bx > 0 (bx = 3, 2, 1). The default interrupt interval of 50 is larger than the 19 instructions of one thread, so no switch happens inside any critical section and no increment is lost: 2 threads x 3 increments = 6. This is correct only because the interrupts did not land inside the mov / add / mov sequence. Thread 1 starts with the value 3 left by Thread 0, which shows that threads share the memory at 2000 but not the registers.
 预测正确。每个线程循环三次，因为 -a bx=3 给每个线程各自的 bx = 3，bx > 0 时循环继续（bx = 3、2、1）。默认中断间隔 50 大于单个线程的 19 条指令，所以没有切换发生在临界区内，也没有丢失加 1：2 个线程 x 3 次 = 6。这个结果正确，只是因为中断没有落在 mov / add / mov 序列里面。线程 1 开始时读到线程 0 留下的 3，说明线程共享地址 2000 的内存，但不共享寄存器。
+
+## Q6: looping-race-nolock.s, 2 threads, -a bx=3, -M 2000, -i 4 -r (seeds 0, 1, 2)
+
+Prediction / 预测:
+The critical section is the three instructions mov 2000,%ax / add $1,%ax / mov %ax,2000 (load, increment, store of the shared variable). With random interrupts of at most 4 instructions, a switch can land between the load and the store. If it does, both threads can read the same old value and one increment is lost. So I expect the final value to be less than or equal to 6, and to differ with the seed. Some seeds may still give 6 if no switch happens to land inside the critical section.
+临界区是 mov 2000,%ax / add $1,%ax / mov %ax,2000 这三条指令（对共享变量的读取、加 1、写回）。随机中断的间隔最多 4 条指令，所以切换可能落在读取和写回之间。如果发生这种情况，两个线程可能读到同一个旧值，丢失一次加 1。因此我预计最终值小于或等于 6，并且会随种子而变。如果碰巧没有切换落在临界区内，个别种子仍可能得到 6。
+
+Reasoning / 推理:
+The final value is 6 only if every load-add-store sequence runs without being interleaved with the other thread's sequence on the same variable. A switch after a thread's load or add but before its store lets the other thread read a stale value, and the later store overwrites the other thread's update (a lost update). Each lost update lowers the final value by 1, so the result can never exceed 6.
+只有每个 读取-加 1-写回 序列都没有与另一个线程对同一变量的序列交错时，最终值才是 6。线程在读取或加 1 之后、写回之前被切换，另一个线程就会读到过期的值，之后的写回会覆盖对方的更新（丢失更新）。每丢失一次更新，最终值就少 1，所以结果不会超过 6。
+
+Verified result / 验证结果:
+Ran ./x86.py -p looping-race-nolock.s -t 2 -a bx=3 -M 2000 -i 4 -r -s N -c for seeds 0, 1 and 2. Final value at address 2000: seed 0 -> 5, seed 1 -> 3, seed 2 -> 6 (expected 6 for all). Outputs saved in data/q6_seed0.txt, q6_seed1.txt and q6_seed2.txt.
+用种子 0、1、2 运行 ./x86.py -p looping-race-nolock.s -t 2 -a bx=3 -M 2000 -i 4 -r -s N -c。地址 2000 的最终值：seed 0 -> 5，seed 1 -> 3，seed 2 -> 6（预期都是 6）。输出保存在 data/q6_seed0.txt、q6_seed1.txt 和 q6_seed2.txt。
