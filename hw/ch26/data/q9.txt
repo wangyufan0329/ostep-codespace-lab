@@ -1,0 +1,27 @@
+ARG seed 0
+ARG numthreads 2
+ARG program wait-for-me.s
+ARG interrupt frequency 50
+ARG interrupt randomness False
+ARG argv ax=1,ax=0
+ARG load address 1000
+ARG memsize 128
+ARG memtrace 2000
+ARG regtrace ax,cx
+ARG cctrace False
+ARG printstats False
+ARG verbose False
+
+ 2000      ax    cx          Thread 0                Thread 1         
+    0       1     0   
+    0       1     0   1000 test $1, %ax
+    0       1     0   1001 je .signaller
+    1       1     0   1006 mov  $1, 2000
+    1       1     0   1007 halt
+    1       0     0   ----- Halt;Switch -----  ----- Halt;Switch -----  
+    1       0     0                            1000 test $1, %ax
+    1       0     0                            1001 je .signaller
+    1       0     1                            1002 mov  2000, %cx
+    1       0     1                            1003 test $1, %cx
+    1       0     1                            1004 jne .waiter
+    1       0     1                            1005 halt

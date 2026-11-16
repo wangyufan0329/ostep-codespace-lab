@@ -141,3 +141,39 @@ Ran the same program with -a bx=100 and -i N for N = 1..12 (summary in data/q8_b
 Analysis / 分析:
 The prediction was partly confirmed: the result is correct (200) exactly when -i is a multiple of 3 (3, 6, 9, 12), and below 200 for every other interval. The reason is that one loop iteration is 6 instructions and the critical section is the first 3. When -i is a multiple of 3, each thread's switch points always fall at position 0 or 3 of the 6-instruction loop, i.e. never between the load and the store. For other values, some switch point lands at position 1 or 2 and updates are lost. I did not predict the exact wrong values (100, 150, 160, 157, 164 ...) because they depend on how the switch positions drift across the 100 iterations, which is hard to work out by hand; I only predicted that they would be below 200. For -i 1 and -i 2 the result is exactly 100, half the expected value, which suggests that the two threads run in lockstep and lose one update in every iteration (my interpretation, not separately traced).
 预测得到部分证实：只有当 -i 是 3 的倍数时（3、6、9、12）结果才正确（200），其余间隔都小于 200。原因是一次循环 6 条指令，临界区是前 3 条。-i 是 3 的倍数时，每个线程的切换点总是落在 6 条指令循环的位置 0 或 3，也就是不会出现在读取和写回之间。其他取值时，某个切换点会落在位置 1 或 2，导致更新丢失。我没有预测具体的错误数值（100、150、160、157、164……），因为它们取决于切换位置在 100 次循环中的漂移，手算很困难；我只预测了它们小于 200。-i 1 和 -i 2 的结果恰好是 100，即预期值的一半，这说明两个线程可能是同步前进、每次循环都丢失一次更新（这是我的解释，没有单独逐步追踪过）。
+
+## Q9: wait-for-me.s, -a ax=1,ax=0, -R ax,cx, -M 2000
+
+Prediction / 预测:
+Thread 0 has ax=1, so it is the signaller: test, je (taken), mov $1,2000, halt (4 instructions). It sets the flag at address 2000 from 0 to 1. After its halt the simulator switches to Thread 1 (ax=0), the waiter: test, je (not taken), mov 2000,%cx (cx = 1), test $1,%cx, jne (not taken because cx = 1), halt (6 instructions). The waiter does not spin at all. The final value at address 2000 is 1.
+线程 0 的 ax=1，所以它是发信号的线程：test、je（跳转）、mov $1,2000、halt（共 4 条指令）。它把地址 2000 的标志从 0 设为 1。halt 之后模拟器切换到线程 1（ax=0），它是等待的线程：test、je（不跳转）、mov 2000,%cx（cx = 1）、test $1,%cx、jne（不跳转，因为 cx = 1）、halt（共 6 条指令）。等待线程完全没有空转。地址 2000 的最终值为 1。
+
+Reasoning / 推理:
+Address 2000 is used as a flag for signalling between the threads. Because the interrupt interval (50) is far larger than the 4 instructions of the signaller, the signaller sets the flag before the waiter ever runs, so the waiter finds the flag already set.
+地址 2000 被用作线程之间传递信号的标志。因为中断间隔（50）远大于发信号线程的 4 条指令，所以发信号线程在等待线程运行之前就设好了标志，等待线程一读就发现标志已经设置。
+
+Verified result / 验证结果:
+Ran ./x86.py -p wait-for-me.s -t 2 -a ax=1,ax=0 -R ax,cx -M 2000 -c. Thread 0 (ax=1) ran test, je (taken, it jumped from 1001 to 1006), mov $1,2000 (the flag at 2000 became 1) and halt: 4 instructions. After "Halt;Switch", Thread 1 (ax=0) ran test, je (not taken), mov 2000,%cx (cx = 1), test $1,%cx, jne (not taken) and halt: 6 instructions, no spinning. Final value at 2000: 1. Output saved in data/q9.txt.
+运行 ./x86.py -p wait-for-me.s -t 2 -a ax=1,ax=0 -R ax,cx -M 2000 -c。线程 0（ax=1）执行 test、je（跳转，从 1001 跳到 1006）、mov $1,2000（地址 2000 的标志变成 1）、halt：共 4 条指令。"Halt;Switch" 之后，线程 1（ax=0）执行 test、je（不跳转）、mov 2000,%cx（cx = 1）、test $1,%cx、jne（不跳转）、halt：共 6 条指令，没有空转。地址 2000 的最终值：1。输出保存在 data/q9.txt。
+
+Analysis / 分析:
+The prediction was correct. The value of ax decides the role: ax=1 makes je jump to .signaller, ax=0 makes the thread fall through to .waiter. Address 2000 is a flag used to send a signal from one thread to the other. Here the signaller runs first and sets the flag before the waiter ever reads it, so the waiter finds cx = 1 on its first read, jne is not taken and it halts without spinning. This is the "lucky" order: it works only because the signaller happened to run first. In Q10 the roles are swapped and the waiter runs first, which wastes CPU time.
+预测正确。ax 的值决定线程的角色：ax=1 时 je 跳转到 .signaller，ax=0 时线程继续顺序执行进入 .waiter。地址 2000 是一个标志，用来把信号从一个线程传给另一个线程。这里发信号的线程先运行，在等待线程读取标志之前就把它设好了，所以等待线程第一次读取就得到 cx = 1，jne 不跳转，直接 halt，没有空转。这是"幸运"的顺序：只是因为发信号线程碰巧先运行才这样。Q10 中角色互换，等待线程先运行，就会浪费 CPU 时间。
+
+## Q10: wait-for-me.s, -a ax=0,ax=1 (values switched), -R ax,cx, -M 2000
+
+Prediction / 预测:
+Now Thread 0 is the waiter and Thread 1 is the signaller. With the default interval 50, Thread 0 runs first and spins: after test and je (2 instructions) it repeats the 3-instruction loop mov / test / jne, and the flag is still 0, so jne is always taken. The 50 instructions are used up after 2 + 16 x 3 = 50, i.e. about 16 wasted spin iterations. Then the switch gives the CPU to Thread 1, which sets the flag (4 instructions) and halts. Thread 0 resumes, reads 1, and finishes. The final value at 2000 is 1, but about 50 instructions of Thread 0 were wasted. The program does not use the CPU efficiently. A longer interval (for example -i 1000) wastes more (about 330 spin iterations), and a very short interval (-i 1) wastes almost nothing (jne runs only twice), because the signaller gets to run almost immediately.
+现在线程 0 是等待线程，线程 1 是发信号线程。默认间隔 50 时，线程 0 先运行并空转：执行 test 和 je（2 条）之后，反复执行 3 条指令的循环 mov / test / jne，而标志仍是 0，所以 jne 总是跳转。50 条指令用完时恰好是 2 + 16 x 3 = 50，即大约 16 次白白空转。然后切换到线程 1，它设置标志（4 条指令）并 halt。线程 0 恢复运行，读到 1，结束。地址 2000 的最终值是 1，但线程 0 浪费了大约 50 条指令，程序没有高效使用 CPU。间隔更长（例如 -i 1000）浪费更多（约 330 次空转），间隔很短（-i 1）几乎不浪费（jne 只执行 2 次），因为发信号线程几乎马上就能运行。
+
+Reasoning / 推理:
+A spinning waiter burns CPU time doing nothing useful: it re-reads the flag over and over until its time slice ends, and only the signaller can change the flag, but the signaller cannot run while the waiter holds the CPU. How much is wasted depends on the interrupt interval. Spinning is the opposite of sleeping: a better design lets the waiter sleep until it is woken (condition variables, Chapter 30).
+空转的等待线程在白白消耗 CPU 时间：它不断重新读取标志直到时间片用完，而只有发信号线程能修改标志，但等待线程占着 CPU 时发信号线程无法运行。浪费多少取决于中断间隔。自旋与睡眠相反：更好的设计是让等待线程睡眠，等被唤醒再继续（条件变量，第 30 章）。
+
+Verified result / 验证结果:
+Ran ./x86.py -p wait-for-me.s -t 2 -a ax=0,ax=1 -R ax,cx -M 2000 -c (default -i 50). Thread 0 (ax=0) is the waiter and ran first: test, je (not taken), then repeated the 3-instruction loop mov 2000,%cx / test $1,%cx / jne .waiter with cx = 0 and the flag at 2000 still 0. Number of jne executions by interval (data/q10_intervals.txt): -i 1 -> 2, -i 5 -> 2, -i 50 -> 17, -i 100 -> 34, -i 1000 -> 334. Full trace in data/q10.txt.
+运行 ./x86.py -p wait-for-me.s -t 2 -a ax=0,ax=1 -R ax,cx -M 2000 -c（默认 -i 50）。线程 0（ax=0）是等待线程，先运行：test、je（不跳转），然后反复执行 3 条指令的循环 mov 2000,%cx / test $1,%cx / jne .waiter，此时 cx = 0，地址 2000 的标志仍是 0。不同间隔下 jne 的执行次数（data/q10_intervals.txt）：-i 1 -> 2，-i 5 -> 2，-i 50 -> 17，-i 100 -> 34，-i 1000 -> 334。完整输出在 data/q10.txt。
+
+Analysis / 分析:
+The prediction was correct (-i 1 -> 2, -i 50 -> 17, -i 1000 -> about 330, measured 334). The waiter spins on the flag: it keeps re-reading address 2000 and jumping back, and the flag cannot change while it holds the CPU, because only the signaller sets it. The number of wasted spin iterations is roughly the interval divided by 3, since one spin is 3 instructions. So the CPU is not used efficiently: at -i 1000 about 330 spins were pure waste, while at -i 1 or -i 5 almost nothing is wasted because the signaller runs almost immediately. The answer is the same in every case (the flag ends as 1 and both threads halt); only the amount of wasted CPU time changes. Spinning does not make the program wrong, it makes it wasteful. A better design lets the waiter sleep until it is woken up by the signaller (condition variables, Chapter 30).
+预测正确（-i 1 -> 2，-i 50 -> 17，-i 1000 -> 约 330，实测 334）。等待线程在标志上自旋：它不断重新读取地址 2000 并跳回，而它占着 CPU 时标志无法改变，因为只有发信号线程能设置它。白白空转的次数大约是间隔除以 3，因为一次空转是 3 条指令。所以 CPU 没有被高效利用：-i 1000 时约 330 次空转完全浪费，而 -i 1 或 -i 5 时几乎没有浪费，因为发信号线程几乎马上就能运行。每种情况下的结果相同（标志最终是 1，两个线程都 halt），变化的只是浪费的 CPU 时间。自旋不会让程序出错，只会让它浪费。更好的设计是让等待线程睡眠，由发信号线程唤醒它（条件变量，第 30 章）。
