@@ -51,3 +51,39 @@ Ran ./x86.py -p loop.s -t 2 -i 3 -r -a dx=3,dx=3 -R dx -c (seed 0) and the same 
 Analysis / 分析:
 The prediction was correct. The interrupt interval (and randomness) changes only when the threads are switched, not the values of dx. The registers are private and saved/restored at each switch, and loop.s touches no shared memory, so there is no race. This contrasts with the next questions, where the threads update a shared memory address and the interleaving does matter.
 预测正确。中断间隔（和随机性）只改变线程何时被切换，不改变 dx 的值。寄存器是私有的，每次切换时保存和恢复，而且 loop.s 不访问共享内存，所以没有竞态。这与接下来的题目形成对比：那里的线程会更新共享内存地址，交错顺序就会有影响。
+
+## Q4: looping-race-nolock.s, 1 thread, -M 2000
+
+Prediction / 预测:
+bx starts at 0 (no -a option), and the memory at address 2000 starts at 0. The thread runs: mov 2000,%ax (ax = 0), add $1,%ax (ax = 1), mov %ax,2000 (memory at 2000 becomes 1), sub $1,%bx (bx = -1), test $0,%bx, jgt .top (not taken, because bx = -1 is not greater than 0), halt. The value at 2000 goes 0 -> 1 and stays 1. The loop body runs once, 7 instructions in total.
+没有使用 -a 参数，所以 bx 初值为 0，地址 2000 处的内存初值也是 0。线程执行：mov 2000,%ax（ax = 0）、add $1,%ax（ax = 1）、mov %ax,2000（地址 2000 的值变为 1）、sub $1,%bx（bx = -1）、test $0,%bx、jgt .top（不跳转，因为 bx = -1 不大于 0）、halt。地址 2000 的值从 0 变为 1 后保持不变。循环体执行 1 次，共 7 条指令。
+
+Reasoning / 推理:
+The three instructions mov / add / mov implement x = x + 1 on the shared variable at address 2000: load it into ax, increment ax, store it back. The other three instructions control the loop: bx is the loop counter, sub decrements it, and jgt jumps back only while bx > 0. With bx = 0, the first sub makes it -1, so there is no second iteration. With only one thread, nothing else touches address 2000, so there is no race.
+mov / add / mov 三条指令对地址 2000 处的共享变量实现 x = x + 1：先读入 ax，ax 加 1，再写回内存。其余三条指令控制循环：bx 是循环计数器，sub 使它减 1，只有 bx > 0 时 jgt 才跳回。bx = 0 时，第一次 sub 就使它变成 -1，所以没有第二次循环。只有一个线程时，没有其他线程访问地址 2000，因此没有竞态。
+
+Verified result / 验证结果:
+Ran: ./x86.py -p looping-race-nolock.s -t 1 -M 2000 -c. The value at address 2000 was 0 at the start, became 1 after mov %ax,2000, and stayed 1 until halt. The loop body ran once (7 instructions in total) because bx started at 0. Output saved in data/q4.txt.
+运行 ./x86.py -p looping-race-nolock.s -t 1 -M 2000 -c。地址 2000 的值开始为 0，执行 mov %ax,2000 之后变为 1，直到 halt 一直保持 1。因为 bx 初值为 0，循环体只执行 1 次（共 7 条指令）。输出保存在 data/q4.txt。
+
+Analysis / 分析:
+The prediction was correct. With one thread and bx = 0 the program increments the shared variable exactly once. The memory at 2000 is only changed by the store instruction, so it stays 0 until the third instruction. A single thread cannot race with itself, so the result is always 1.
+预测正确。单线程且 bx = 0 时，程序恰好对共享变量加 1 一次。地址 2000 的值只会被存储指令修改，所以在第三条指令之前一直是 0。单个线程不会和自己竞争，因此结果总是 1。
+
+## Q5: looping-race-nolock.s, 2 threads, -a bx=3, -M 2000
+
+Prediction / 预测:
+Each thread gets its own bx = 3. The loop runs 3 times per thread (bx: 3 -> 2 -> 1 -> 0; jgt jumps back while bx > 0, so it jumps at bx = 2 and bx = 1 and falls through at bx = 0). Each iteration is 6 instructions, plus halt, so 3 x 6 + 1 = 19 instructions per thread. The default interrupt interval is 50, which is larger than 19, so Thread 0 runs to its halt first, then Thread 1 runs. The value at address 2000 goes 0 -> 1 -> 2 -> 3 during Thread 0, then 4 -> 5 -> 6 during Thread 1. The final value is 6.
+每个线程各自的 bx 都是 3。每个线程循环 3 次（bx：3 -> 2 -> 1 -> 0；bx > 0 时 jgt 跳回，所以 bx = 2 和 bx = 1 时跳转，bx = 0 时不跳）。每次循环 6 条指令，再加 halt，每个线程共 3 x 6 + 1 = 19 条。默认中断间隔是 50，大于 19，所以线程 0 先执行到 halt，然后线程 1 执行。地址 2000 的值在线程 0 期间依次为 0 -> 1 -> 2 -> 3，线程 1 期间依次为 4 -> 5 -> 6。最终值为 6。
+
+Reasoning / 推理:
+-a bx=3 sets bx to 3 in both threads, and each thread keeps its own copy of bx in its own register. So each thread loops 3 times: it executes the critical section (mov / add / mov) once per iteration and adds 1 to the shared variable each time. Since there is no context switch inside the 19 instructions of one thread, the load-add-store sequences never interleave, so no update is lost. Total increments = 2 threads x 3 = 6.
+-a bx=3 把两个线程的 bx 都设为 3，每个线程在自己的寄存器里保存自己的 bx，所以每个线程循环 3 次：每次循环执行一次临界区（mov / add / mov），给共享变量加 1。因为一个线程的 19 条指令期间没有上下文切换，取数、加 1、存回的序列不会交错，不会丢失更新。总增量 = 2 个线程 x 3 = 6。
+
+Verified result / 验证结果:
+Ran: ./x86.py -p looping-race-nolock.s -t 2 -a bx=3 -M 2000 -c. Thread 0 looped 3 times (19 instructions) and the value at 2000 went 0 -> 1 -> 2 -> 3, then it halted and the simulator switched ("Halt;Switch"). Thread 1 started by loading 3, looped 3 times (19 instructions) and the value went 3 -> 4 -> 5 -> 6. The final value at address 2000 is 6. Output saved in data/q5.txt.
+运行 ./x86.py -p looping-race-nolock.s -t 2 -a bx=3 -M 2000 -c。线程 0 循环 3 次（19 条指令），地址 2000 的值依次为 0 -> 1 -> 2 -> 3，然后 halt，模拟器切换（"Halt;Switch"）。线程 1 开始时读到 3，循环 3 次（19 条指令），值依次为 3 -> 4 -> 5 -> 6。地址 2000 的最终值为 6。输出保存在 data/q5.txt。
+
+Analysis / 分析:
+The prediction was correct. Each thread loops three times because -a bx=3 gives each thread its own bx = 3, and the loop runs while bx > 0 (bx = 3, 2, 1). The default interrupt interval of 50 is larger than the 19 instructions of one thread, so no switch happens inside any critical section and no increment is lost: 2 threads x 3 increments = 6. This is correct only because the interrupts did not land inside the mov / add / mov sequence. Thread 1 starts with the value 3 left by Thread 0, which shows that threads share the memory at 2000 but not the registers.
+预测正确。每个线程循环三次，因为 -a bx=3 给每个线程各自的 bx = 3，bx > 0 时循环继续（bx = 3、2、1）。默认中断间隔 50 大于单个线程的 19 条指令，所以没有切换发生在临界区内，也没有丢失加 1：2 个线程 x 3 次 = 6。这个结果正确，只是因为中断没有落在 mov / add / mov 序列里面。线程 1 开始时读到线程 0 留下的 3，说明线程共享地址 2000 的内存，但不共享寄存器。
