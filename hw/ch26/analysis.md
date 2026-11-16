@@ -101,3 +101,13 @@ The final value is 6 only if every load-add-store sequence runs without being in
 Verified result / 验证结果:
 Ran ./x86.py -p looping-race-nolock.s -t 2 -a bx=3 -M 2000 -i 4 -r -s N -c for seeds 0, 1 and 2. Final value at address 2000: seed 0 -> 5, seed 1 -> 3, seed 2 -> 6 (expected 6 for all). Outputs saved in data/q6_seed0.txt, q6_seed1.txt and q6_seed2.txt.
 用种子 0、1、2 运行 ./x86.py -p looping-race-nolock.s -t 2 -a bx=3 -M 2000 -i 4 -r -s N -c。地址 2000 的最终值：seed 0 -> 5，seed 1 -> 3，seed 2 -> 6（预期都是 6）。输出保存在 data/q6_seed0.txt、q6_seed1.txt 和 q6_seed2.txt。
+
+Analysis / 分析:
+The prediction was correct: the result is at most 6 and depends on the seed (seed 0 -> 5, seed 1 -> 3, seed 2 -> 6). The critical section is the three instructions mov 2000,%ax / add $1,%ax / mov %ax,2000 (load, increment, store). The other instructions (sub, test, jgt) only touch bx, a private register, so an interrupt there does no harm.
+预测正确：结果不超过 6，并且随种子而变（seed 0 -> 5，seed 1 -> 3，seed 2 -> 6）。临界区是 mov 2000,%ax / add $1,%ax / mov %ax,2000 这三条指令（读取、加 1、写回）。其余指令（sub、test、jgt）只改 bx，而 bx 是私有寄存器，所以在那里发生中断没有危害。
+
+In seed 1 (data/q6_seed1.txt) three updates were lost. Example (lines 17-25): Thread 0 loaded 0 and was interrupted before its store. Thread 1 then did a full load-add-store and wrote 1. When Thread 0 resumed, its ax still held the stale value, so it added 1 to 0 and wrote 1 back, overwriting Thread 1's result. Two increments produced only one. The same pattern happened at lines 35-42 and lines 49-57. Out of 6 stores only 3 increments survived, so the final value was 3.
+在 seed 1（data/q6_seed1.txt）中丢失了 3 次更新。例子（第 17–25 行）：线程 0 读到 0，在写回之前被中断。线程 1 随后完整执行了读取、加 1、写回，写入 1。线程 0 恢复时，ax 里仍是过期的值，于是对 0 加 1 并写回 1，覆盖了线程 1 的结果。两次加 1 只产生了一次增量。第 35–42 行和第 49–57 行出现了同样的模式。6 次写回中只有 3 次增量保留下来，所以最终值是 3。
+
+A bad result needs an interrupt between a thread's load and its store while the other thread updates the same variable. Seed 2 gave 6 only because no switch happened to fall inside a critical section in a harmful way, not because the code is safe.
+要得到错误结果，需要一个线程在读取和写回之间被中断，而另一个线程在这期间更新同一个变量。seed 2 得到 6，只是因为碰巧没有切换以有害的方式落在临界区里，并不是代码本身安全。
