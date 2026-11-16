@@ -1,0 +1,35 @@
+ARG seed 0
+ARG numthreads 2
+ARG program looping-race-nolock.s
+ARG interrupt frequency 3
+ARG interrupt randomness False
+ARG argv bx=1
+ARG load address 1000
+ARG memsize 128
+ARG memtrace 2000
+ARG regtrace 
+ARG cctrace False
+ARG printstats False
+ARG verbose False
+
+ 2000          Thread 0                Thread 1         
+    0   
+    0   1000 mov 2000, %ax
+    0   1001 add $1, %ax
+    1   1002 mov %ax, 2000
+    1   ------ Interrupt ------  ------ Interrupt ------  
+    1                            1000 mov 2000, %ax
+    1                            1001 add $1, %ax
+    2                            1002 mov %ax, 2000
+    2   ------ Interrupt ------  ------ Interrupt ------  
+    2   1003 sub  $1, %bx
+    2   1004 test $0, %bx
+    2   1005 jgt .top
+    2   ------ Interrupt ------  ------ Interrupt ------  
+    2                            1003 sub  $1, %bx
+    2                            1004 test $0, %bx
+    2                            1005 jgt .top
+    2   ------ Interrupt ------  ------ Interrupt ------  
+    2   1006 halt
+    2   ----- Halt;Switch -----  ----- Halt;Switch -----  
+    2                            1006 halt

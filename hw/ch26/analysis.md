@@ -111,3 +111,33 @@ In seed 1 (data/q6_seed1.txt) three updates were lost. Example (lines 17-25): Th
 
 A bad result needs an interrupt between a thread's load and its store while the other thread updates the same variable. Seed 2 gave 6 only because no switch happened to fall inside a critical section in a harmful way, not because the code is safe.
 要得到错误结果，需要一个线程在读取和写回之间被中断，而另一个线程在这期间更新同一个变量。seed 2 得到 6，只是因为碰巧没有切换以有害的方式落在临界区里，并不是代码本身安全。
+
+## Q7: looping-race-nolock.s, 2 threads, -a bx=1, -M 2000, fixed -i 1 to 8
+
+Prediction / 预测:
+With bx=1 each thread runs 7 instructions: 1 mov (load), 2 add, 3 mov (store), 4 sub, 5 test, 6 jgt, 7 halt. The critical section is instructions 1-3. A fixed -i N switches after every N instructions. If a switch lands after instruction 1 or 2 (between load and store), the other thread reads a stale value and one update is lost.
+-i 1: both threads load 0 before either stores -> final value 1. -i 2: both load 0 and both add before either stores -> final value 1. -i 3 and larger: the first switch comes after the store (instruction 3), so Thread 0 finishes its update before Thread 1 loads -> final value 2.
+bx=1 时每个线程执行 7 条指令：1 mov（读）、2 add、3 mov（写回）、4 sub、5 test、6 jgt、7 halt。临界区是第 1–3 条。固定 -i N 表示每执行 N 条指令切换一次。如果切换落在第 1 或第 2 条之后（读与写回之间），另一个线程会读到过期值，丢失一次更新。
+-i 1：两个线程都在对方写回之前读到 0 -> 最终值 1。-i 2：两个线程都在对方写回之前读到 0 并加 1 -> 最终值 1。-i 3 及以上：第一次切换发生在第 3 条（写回）之后，线程 0 完成更新后线程 1 才读取 -> 最终值 2。
+
+Verified result / 验证结果:
+Ran ./x86.py -p looping-race-nolock.s -t 2 -a bx=1 -M 2000 -i N -c for N = 1..8 (summary in data/q7_bx1.txt, full traces in data/q7_i1.txt and data/q7_i3.txt). Final value at 2000: -i 1 -> 1, -i 2 -> 1, -i 3 to 8 -> 2 (expected 2).
+用 N = 1 到 8 运行 ./x86.py -p looping-race-nolock.s -t 2 -a bx=1 -M 2000 -i N -c（汇总在 data/q7_bx1.txt，完整输出在 data/q7_i1.txt 和 data/q7_i3.txt）。地址 2000 的最终值：-i 1 -> 1，-i 2 -> 1，-i 3 到 8 -> 2（预期 2）。
+
+Analysis / 分析:
+The prediction was correct. With -i 1 or -i 2 the first switch comes after the load (or after the load and add), so Thread 1 loads the old value 0 before Thread 0 stores; both then store 1 and one update is lost. With -i 3 or larger, the first switch comes after Thread 0's store (instruction 3), so Thread 0 finishes its critical section before Thread 1 loads and the result is the correct 2. For -i 4 to 8, Thread 0 also runs past the store before the switch, and each thread runs its whole critical section in one turn, so no switch lands inside it. A larger interval does not mean the program is safe, it only means no switch happened to land inside the critical section.
+预测正确。-i 1 或 -i 2 时，第一次切换发生在读取之后（或读取和加 1 之后），所以线程 1 在线程 0 写回之前读到旧值 0；两个线程都写回 1，丢失一次更新。-i 3 或更大时，第一次切换发生在线程 0 写回（第 3 条）之后，线程 0 在线程 1 读取之前就完成了临界区，结果是正确的 2。-i 4 到 8 时，线程 0 在切换之前也已经执行过写回，每个线程在一个时间片内执行完整个临界区，没有切换落在临界区内。间隔变大并不等于程序安全，只说明碰巧没有切换落在临界区内。
+
+## Q8: same program, -a bx=100, -i 1 to 12
+
+Prediction / 预测:
+Each thread runs 100 iterations of 6 instructions, plus halt. A thread's instruction count within an iteration is 1-6, and a switch after position 1 or 2 is harmful. Switch points fall at multiples of N. If N is a multiple of 3, the positions are always 0 or 3 (mod 6), which are outside the critical section, so the result is correct (200). Otherwise some multiple of N lands on position 1 or 2 (mod 6) (for example N=4 reaches 2, N=5 reaches 2, N=7 reaches 1, N=8 reaches 2), so updates are lost and the result is below 200. The exact wrong values are hard to predict by hand.
+每个线程执行 100 次循环，每次 6 条指令，再加 halt。线程在一次循环里的位置是 1–6，在位置 1 或 2 之后切换会有害。切换点落在 N 的倍数处。N 是 3 的倍数时，位置对 6 取余总是 0 或 3，在临界区之外，所以结果正确（200）。否则 N 的某个倍数会落在对 6 取余为 1 或 2 的位置（例如 N=4 会到 2，N=5 会到 2，N=7 会到 1，N=8 会到 2），更新丢失，结果小于 200。具体的错误值很难手算。
+
+Verified result / 验证结果:
+Ran the same program with -a bx=100 and -i N for N = 1..12 (summary in data/q8_bx100.txt). Final value at 2000: -i 1 -> 100, 2 -> 100, 3 -> 200, 4 -> 150, 5 -> 160, 6 -> 200, 7 -> 157, 8 -> 150, 9 -> 200, 10 -> 160, 11 -> 164, 12 -> 200 (expected 200).
+用 N = 1 到 12、-a bx=100 运行同一个程序（汇总在 data/q8_bx100.txt）。地址 2000 的最终值：-i 1 -> 100，2 -> 100，3 -> 200，4 -> 150，5 -> 160，6 -> 200，7 -> 157，8 -> 150，9 -> 200，10 -> 160，11 -> 164，12 -> 200（预期 200）。
+
+Analysis / 分析:
+The prediction was partly confirmed: the result is correct (200) exactly when -i is a multiple of 3 (3, 6, 9, 12), and below 200 for every other interval. The reason is that one loop iteration is 6 instructions and the critical section is the first 3. When -i is a multiple of 3, each thread's switch points always fall at position 0 or 3 of the 6-instruction loop, i.e. never between the load and the store. For other values, some switch point lands at position 1 or 2 and updates are lost. I did not predict the exact wrong values (100, 150, 160, 157, 164 ...) because they depend on how the switch positions drift across the 100 iterations, which is hard to work out by hand; I only predicted that they would be below 200. For -i 1 and -i 2 the result is exactly 100, half the expected value, which suggests that the two threads run in lockstep and lose one update in every iteration (my interpretation, not separately traced).
+预测得到部分证实：只有当 -i 是 3 的倍数时（3、6、9、12）结果才正确（200），其余间隔都小于 200。原因是一次循环 6 条指令，临界区是前 3 条。-i 是 3 的倍数时，每个线程的切换点总是落在 6 条指令循环的位置 0 或 3，也就是不会出现在读取和写回之间。其他取值时，某个切换点会落在位置 1 或 2，导致更新丢失。我没有预测具体的错误数值（100、150、160、157、164……），因为它们取决于切换位置在 100 次循环中的漂移，手算很困难；我只预测了它们小于 200。-i 1 和 -i 2 的结果恰好是 100，即预期值的一半，这说明两个线程可能是同步前进、每次循环都丢失一次更新（这是我的解释，没有单独逐步追踪过）。

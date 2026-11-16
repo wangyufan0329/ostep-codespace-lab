@@ -1,0 +1,8 @@
+-i 1:     1                            1006 halt
+-i 2:     1                            1006 halt
+-i 3:     2                            1006 halt
+-i 4:     2                            1006 halt
+-i 5:     2                            1006 halt
+-i 6:     2                            1006 halt
+-i 7:     2                            1006 halt
+-i 8:     2                            1006 halt
