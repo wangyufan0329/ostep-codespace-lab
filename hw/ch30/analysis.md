@@ -6,6 +6,9 @@ Prediction / 预测:
 This is the correct solution of Fig 30.14: one mutex, two condition variables (empty, fill), while loops around wait, and a buffer with MAX entries. Each producer produces its items and then puts one end-of-stream marker (-1) per consumer; each consumer loops until it receives a marker. I expect every run to end without an assertion failure, and every item to be consumed exactly once.
 这是图 30.14 的正确方案：一把锁、两个条件变量（empty、fill）、wait 外面用 while、缓冲区有 MAX 个槽位。每个生产者生产完自己的数据后，为每个消费者放入一个结束标记（-1）；每个消费者循环到收到标记为止。我预计每次运行都没有断言失败，每个数据恰好被消费一次。
 
+ReasonA condition variable is only a queue to sleep on, so a state variable (num_full) and a lock are needed to record the truth. The lock protects the buffer and num_full, and wait() releases it and sleeps atomically, so a signal cannot slip between "check" and "sleep". Under Mesa semantics a woken thread is only put on the ready queue, and another consumer may take the item first, so each thread must re-check its condition: that is why the waits are inside while loops. Two CVs (empty, fill) make the signals directed: a consumer signals empty to wake a producer, a producer signals fill to wake a consumer, so a consumer can never wake another consumer and leave everyone asleep.
+条件变量只是一个睡眠队列，所以需要状态变量（num_full）和锁来记录真实状态。锁保护缓冲区和 num_full，wait() 原子地释放锁并睡眠，因此信号不会溜进"检查"和"睡眠"之间。在 Mesa 语义下，被唤醒的线程只是进入就绪队列，另一个消费者可能先取走数据，所以每个线程都必须重新检查条件：这就是 wait 放在 while 循环里的原因。两个条件变量（empty、fill）让信号有指向性：消费者发 empty 信号唤醒生产者，生产者发 fill 信号唤醒消费者，所以消费者永远不会唤醒另一个消费者而让所有线程都睡着。
+
 Verified result / 验证结果:
 In all runs (data/q2_*.txt, q4 to q7) there was no assertion failure and every consumer finished. The end-of-stream markers are added by main, not by the producers: main-common.c puts one END_OF_STREAM per consumer after the producers are done (lines 102-108), and the -v trace shows "[main: added end-of-stream marker]".
 所有运行（data/q2_*.txt、q4 到 q7）都没有断言失败，所有消费者都正常结束。结束标记由 main 放入，而不是生产者：生产者结束后，main-common.c 为每个消费者放入一个 END_OF_STREAM（第 102 到 108 行），-v 输出里也有 "[main: added end-of-stream marker]"。
@@ -20,6 +23,10 @@ The prediction was correct except for one detail: I wrote that each producer put
 Prediction / 预测:
 With no sleep, the producer and the consumer take turns quickly, so num_full moves between 0 and m, and a larger buffer lets the producer put several values before the consumer runs, but the output and the final result are the same. When the consumer sleeps 1 s at c6 (after unlock), the producer fills the buffer up to m and then sleeps on empty, so num_full stays at m (or m-1 right after a get) while the consumer is busy. The total time is about (loops + 1) seconds (one end marker), because one consumer handles one item per second, no matter how large m is.
 没有睡眠时，生产者和消费者很快轮流运行，num_full 在 0 到 m 之间变化；缓冲区越大，生产者能在消费者运行之前放入更多值，但输出和最终结果相同。消费者在 c6（解锁之后）睡眠 1 秒时，生产者很快把缓冲区填满到 m，然后在 empty 上睡眠，所以消费者忙时 num_full 保持在 m（或刚取走一个后的 m-1）。总时间约为 (loops + 1) 秒（多一个结束标记），因为一个消费者每秒处理一个数据，与 m 的大小无关。
+
+Reasoning / 推理:
+Without sleep the consumer is as fast as the producer: it takes the item as soon as the producer releases the lock, so the buffer holds at most one item and NF stays low, whatever the size m is. A bigger buffer only helps when the producer can run ahead of the consumer. When the consumer sleeps 1 s after the unlock (c6), it takes one item per second, so it is the bottleneck: the producer fills the buffer up to m, then waits on empty, and NF stays at m. The total time is therefore decided by the consumer: (loops + 1) items x 1 s, independent of m.
+没有睡眠时，消费者和生产者一样快：生产者一释放锁，消费者就取走数据，所以缓冲区里最多有一个数据，无论 m 多大 NF 都很低。只有生产者能跑在消费者前面时，更大的缓冲区才有作用。消费者在解锁之后（c6）睡眠 1 秒时，它每秒只取一个数据，成为瓶颈：生产者把缓冲区填到 m，然后在 empty 上等待，NF 保持在 m。所以总时间由消费者决定：(loops + 1) 个数据 x 1 秒，与 m 无关。
 
 Verified result / 验证结果:
 -m 1, -m 3 without sleep (data/q2_m1.txt, q2_m3.txt): in the first 30 trace lines NF only toggles between 0 and 1; the maximum NF over the whole file is 1 for -m 1 and 1 for -m 3. -m 3 with the consumer sleeping 1 s at c6 and -l 5 (data/q2_m3_sleep.txt): NF rises to 3 (= m) and stays there; total time 6.00 s.
@@ -70,3 +77,67 @@ Ran main-two-cvs-while -p 1 -c 3 -C <sleep strings> -l 10 -t. Total time: Q4 (-m
 Analysis / 分析:
 Q4, Q6 and Q7 matched my predictions. Q5 did not: I predicted about 13 s and measured 12.01 s. My first explanation (one get found data in the buffer and skipped a wait) was only a guess, and the verbose trace data/q5_v.txt shows a different picture. The pause at c3 sits right after Cond_wait returns, so it is reached only by a consumer that has just been woken up, and that consumer sleeps 1 s while holding the lock. In the trace, C0 consumed all 10 items (C0 -> 10, C1 -> 0, C2 -> 0). Most of the c3 sleeps were done by C1 and C2: each time the producer signalled, one of them was woken, slept 1 s under the lock, found the buffer already emptied by C0, and went back to wait (c2). So the total time equals the number of c3 sleeps: 12 lines with c3 in the trace, 12 s. This is the chapter's point that being woken does not mean the condition is true, which is why wait must be inside a while loop. The main conclusion stays: a sleep under the lock serializes the producer and all consumers, so a larger buffer gives almost no speedup (13.01 s vs 12.01 s). A sleep at c6 is after the unlock, so the three consumers sleep in parallel: 13 gets shared by 3 consumers give about 5 s, and the buffer size does not matter because the consumers are the bottleneck.
 Q4、Q6、Q7 与预测一致。Q5 不一致：我预测约 13 秒，实测 12.01 秒。我最初的解释（有一次 get 发现缓冲区里已有数据而跳过 wait）只是猜测，详细跟踪 data/q5_v.txt 显示的是另一种情况。c3 的暂停就在 Cond_wait 返回之后，所以只有刚被唤醒的消费者才会走到 c3，并且持锁睡 1 秒。在跟踪里，10 个数据全由 C0 消费（C0 -> 10，C1 -> 0，C2 -> 0）。大部分 c3 睡眠是 C1 和 C2 完成的：生产者每次发信号，就有一个消费者被唤醒，持锁睡 1 秒，醒来发现缓冲区已被 C0 取空，于是回到 wait（c2）。所以总时间等于 c3 睡眠的次数：跟踪里有 12 行 c3，即 12 秒。这正是本章强调的：被唤醒不等于条件为真，所以 wait 必须放在 while 循环里。主要结论不变：持锁睡眠会让生产者和所有消费者串行执行，所以更大的缓冲区几乎没有加速（13.01 秒对 12.01 秒）。c6 的睡眠在解锁之后，所以三个消费者并行睡眠：13 次 get 由 3 个消费者分担，约 5 秒，缓冲区大小无关，因为瓶颈在消费者。
+
+## Q8: main-one-cv-while, 1 producer, 1 consumer, buffer size 1
+
+Prediction / 预测:
+I expect that no sleep string can cause a problem. The program should always finish normally (exit code 0).
+我预计没有任何睡眠字符串能引起问题，程序总是正常结束（退出码 0）。
+
+Reasoning / 推理:
+With one producer and one consumer, the only thread that can be asleep on the single CV is the other kind, so every signal wakes the thread that needs waking. The while loops handle any change of state between the wakeup and the run.
+只有一个生产者和一个消费者时，单个条件变量上能睡眠的只有对方那一类线程，所以每个信号唤醒的都是该被唤醒的线程。while 循环处理了唤醒与运行之间的状态变化。
+
+Verified result / 验证结果:
+(运行之后再填)
+
+Analysis / 分析:
+(运行之后再填)
+
+## Q9: main-one-cv-while, 1 producer, 2 consumers, buffer size 1
+
+Prediction / 预测:
+I expect the program to hang (all threads asleep) for some sleep strings. The most likely cause is that a consumer, after taking an item, signals the single CV and wakes the other consumer instead of the producer (or of main when it adds the end-of-stream markers). The woken consumer finds the buffer empty and sleeps again, the first consumer also sleeps, and the producer is never woken. With timeout this shows as exit code 124.
+我预计某些睡眠字符串会使程序挂起（所有线程都在睡眠）。最可能的原因是：消费者取走数据后对唯一的条件变量发信号，唤醒的是另一个消费者而不是生产者（或者在 main 放结束标记时唤醒的不是 main）。被唤醒的消费者发现缓冲区为空，再次睡眠，第一个消费者也睡眠，生产者永远不会被唤醒。使用 timeout 时，退出码是 124。
+
+Reasoning / 推理:
+Producers and consumers wait on the same queue but for different conditions, and signal() does not choose who wakes. Whether this happens depends on the scheduling, so I do not expect it in every run.
+生产者和消费者在同一个队列上等待不同的条件，而 signal() 不能指定唤醒谁。是否发生取决于调度，所以我不认为每次运行都会出现。
+
+Verified result / 验证结果:
+(运行之后再填)
+
+Analysis / 分析:
+(运行之后再填)
+
+## Q10: main-two-cvs-if, 1 consumer vs 2 consumers
+
+Prediction / 预测:
+With one consumer I expect no failure for any sleep string. With two consumers I expect "error: tried to get an empty buffer" for a suitable sleep string: with -p 1 -c 2 -m 1 -l 1, -P 1,2,0,0,0,0,0 and -C 0,0,0,0,0,0,0:2,0,0,0,0,0,0. Expected sequence: C0 waits on fill; the producer takes the lock at t=1 and sleeps 2 s while holding it; C1 arrives at t=2 and queues on the mutex; the producer fills and signals C0, then unlocks; C1 (queued first) takes the item; C0 wakes up, does not re-check because of if, and calls get on an empty buffer. This depends on which thread gets the mutex first, so it is likely but not guaranteed.
+只有一个消费者时，我预计任何睡眠字符串都不会失败。有两个消费者时，我预计合适的睡眠字符串会触发 "error: tried to get an empty buffer"：用 -p 1 -c 2 -m 1 -l 1，-P 1,2,0,0,0,0,0 和 -C 0,0,0,0,0,0,0:2,0,0,0,0,0,0。预期过程：C0 在 fill 上等待；生产者在 t=1 拿到锁并持锁睡 2 秒；C1 在 t=2 到达并在互斥量上排队；生产者放入数据并唤醒 C0，然后解锁；先排队的 C1 取走数据；C0 被唤醒后因为用的是 if 不再检查，对空缓冲区调用 get。这取决于哪个线程先拿到互斥量，所以很可能但不保证。
+
+Reasoning / 推理:
+With if, a woken thread does not re-check the condition, so under Mesa semantics another thread can change the state between the signal and the wakeup. With one consumer and one producer no other thread of the same kind exists to do that.
+用 if 时，被唤醒的线程不再检查条件，而在 Mesa 语义下，另一个线程可以在发信号和唤醒之间改变状态。只有一个生产者和一个消费者时，没有同类的另一个线程会这么做。
+
+Verified result / 验证结果:
+(运行之后再填)
+
+Analysis / 分析:
+(运行之后再填)
+
+## Q11: main-two-cvs-while-extra-unlock, -p 2 -c 2 -m 2 -l 2000
+
+Prediction / 预测:
+The unlock before put/get lets two producers (or two consumers) pass the while check and then fill (or get) at the same time. I expect some runs out of 50 to fail, with errors such as "tried to fill a non-empty buffer", and 0 failures for the correct main-two-cvs-while. (How often depends on the 2 CPUs, so the rate may be lower than on a bigger machine.)
+put/get 之前的解锁，让两个生产者（或两个消费者）都通过了 while 检查，然后同时放入（或取出）。我预计 50 次运行里有一部分失败，错误类似 "tried to fill a non-empty buffer"，而正确版本 main-two-cvs-while 失败 0 次。（频率取决于只有 2 个 CPU，所以可能低于更大机器上的频率。）
+
+Reasoning / 推理:
+The while check and the put/get are no longer in one critical section, so the check can be true for two threads while only one slot is free. The shared state (buffer, pointer, num_full) is then updated without protection.
+while 检查与 put/get 不再处于同一个临界区，所以只有一个空位时，检查可能对两个线程都成立。共享状态（缓冲区、指针、num_full）随后在没有保护的情况下被修改。
+
+Verified result / 验证结果:
+(运行之后再填)
+
+Analysis / 分析:
+(运行之后再填)
