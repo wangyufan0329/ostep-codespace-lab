@@ -47,6 +47,9 @@ Sleeping while holding the lock blocks everyone else from the critical section; 
 持有锁时睡眠会让其他所有线程进不了临界区；释放锁之后睡眠，其他消费者可以并行工作。
 
 Verified result / 验证结果:
-
+Ran main-two-cvs-while -p 1 -c 3 -C <sleep strings> -l 10 -t. Total time: Q4 (-m 1, sleep at c3) 13.01 s, Q5 (-m 3, c3) 12.01 s, Q6 (-m 1, c6) 5.00 s, Q7 (-m 3, c6) 5.00 s. Outputs saved in data/q4.txt to data/q7.txt.
+运行 main-two-cvs-while -p 1 -c 3 -C <睡眠字符串> -l 10 -t。总时间：Q4（-m 1，c3 睡眠）13.01 秒，Q5（-m 3，c3）12.01 秒，Q6（-m 1，c6）5.00 秒，Q7（-m 3，c6）5.00 秒。输出保存在 data/q4.txt 到 data/q7.txt。
 
 Analysis / 分析:
+Q4, Q6 and Q7 matched my predictions. Q5 did not: I predicted about 13 s but measured 12.01 s. My reasoning was partly wrong: I assumed the c3 pause happens before every get. In the code, c3 is placed right after Cond_wait inside the while loop, so a consumer sleeps there only when it actually had to wait for data, and it sleeps while holding the lock. With -m 1 all 13 gets seem to involve a wait (13.01 s). With -m 3 one get probably found data already in the buffer and skipped the wait, so one 1 s sleep was skipped (12.01 s). This explanation is my interpretation of the code, not traced step by step. The main conclusion is unchanged: a sleep under the lock serializes the consumers and the producer, so a bigger buffer gives almost no speedup (13.01 s vs 12.01 s). A sleep at c6 is after the unlock, so the three consumers sleep in parallel: 13 gets shared by 3 consumers gives about 5 s, and the buffer size does not matter because the consumers are the bottleneck.
+Q4、Q6、Q7 与预测一致。Q5 不一致：我预测约 13 秒，实测 12.01 秒。我的推理有一部分是错的：我以为 c3 的暂停发生在每次 get 之前。实际上代码里 c3 在 while 循环内、Cond_wait 返回之后，所以消费者只有在确实需要等待数据时才会在这里睡眠，并且是持有锁睡眠。-m 1 时 13 次 get 看起来都需要等待（13.01 秒）。-m 3 时有一次 get 可能发现缓冲区里已经有数据，跳过了 wait，少睡了一次 1 秒（12.01 秒）。这个解释是我根据代码做的推断，没有逐步追踪验证。主要结论不变：持锁睡眠会让消费者和生产者串行执行，所以更大的缓冲区几乎没有加速（13.01 秒对 12.01 秒）。c6 的睡眠在解锁之后，所以三个消费者并行睡眠：13 次 get 由 3 个消费者分担，约 5 秒，缓冲区大小无关，因为瓶颈在消费者。
