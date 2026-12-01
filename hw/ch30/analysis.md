@@ -89,10 +89,12 @@ With one producer and one consumer, the only thread that can be asleep on the si
 只有一个生产者和一个消费者时，单个条件变量上能睡眠的只有对方那一类线程，所以每个信号唤醒的都是该被唤醒的线程。while 循环处理了唤醒与运行之间的状态变化。
 
 Verified result / 验证结果:
-(运行之后再填)
+Ran main-one-cv-while -p 1 -c 1 -m 1 -l 3 with 9 sleep-string combinations (producer: no sleep, 1 s at p6, 1 s at p3; consumer: no sleep, 1 s at c6, 1 s at c3), each with timeout 20. All 9 runs ended with exit=0 (data/q8.txt).
+用 9 种睡眠字符串组合运行 main-one-cv-while -p 1 -c 1 -m 1 -l 3（生产者：不睡眠、p6 睡 1 秒、p3 睡 1 秒；消费者：不睡眠、c6 睡 1 秒、c3 睡 1 秒），每次 timeout 20。9 次都以 exit=0 结束（data/q8.txt）。
 
 Analysis / 分析:
-(运行之后再填)
+The prediction was correct for the 9 combinations I tried, but I did not try all possible sleep strings, so this is evidence, not a proof. The reasoning: with a buffer of size 1, the buffer cannot be both full and empty, so at any moment only one kind of thread (the producer or the consumer) can be waiting on the single condition variable. Every signal therefore wakes the one thread that needs waking, and the while loops cover any change of state between the wakeup and the run.
+预测对我试过的 9 种组合是正确的，但我没有试遍所有睡眠字符串，所以这只是证据，不是证明。推理：缓冲区大小为 1 时，缓冲区不可能同时是满的和空的，所以任何时刻在这唯一的条件变量上等待的只可能是一类线程（生产者或消费者）。因此每个信号唤醒的都是需要被唤醒的那个线程，while 循环处理了唤醒与运行之间的状态变化。
 
 ## Q9: main-one-cv-while, 1 producer, 2 consumers, buffer size 1
 
@@ -105,10 +107,8 @@ Producers and consumers wait on the same queue but for different conditions, and
 生产者和消费者在同一个队列上等待不同的条件，而 signal() 不能指定唤醒谁。是否发生取决于调度，所以我不认为每次运行都会出现。
 
 Verified result / 验证结果:
-(运行之后再填)
-
-Analysis / 分析:
-(运行之后再填)
+Ran main-one-cv-while -p 1 -c 2 -m 1 -l 4 with timeout 15, 3 runs per string. String A (-P 0,0,0,0,0,0,1 -C 0,0,0,1,0,0,0:0,0,0,1,0,0,0, the example shown on the class slide) ended with exit=124 in 3/3 runs, that is, the program hung until the timeout. String B (-P 0,0,0,0,0,1,0 and no consumer sleep, my own attempt) ended with exit=0 in 3/3 runs, so it did not cause a problem. One run of string A with -v finished normally (exit=0, data/q9_A_v_finished.txt): printing changes the timing, so whether the hang happens depends on the scheduling. Outputs: data/q9_A.txt, data/q9_B.txt.
+用 timeout 15 运行 main-one-cv-while -p 1 -c 2 -m 1 -l 4，每个字符串 3 次。字符串 A（-P 0,0,0,0,0,0,1 -C 0,0,0,1,0,0,0:0,0,0,1,0,0,0，即课堂幻灯片上的例子）3 次都以 exit=124 结束，也就是程序一直挂起到超时。字符串 B（-P 0,0,0,0,0,1,0，消费者不睡眠，是我自己的尝试）3 次都以 exit=0 结束，没有引起问题。字符串 A 加 -v 的一次运行正常结束（exit=0，data/q9_A_v_finished.txt）：打印改变了时间，所以挂起是否发生取决于调度。输出：data/q9_A.txt、data/q9_B.txt。
 
 ## Q10: main-two-cvs-if, 1 consumer vs 2 consumers
 
