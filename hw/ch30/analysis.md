@@ -107,8 +107,13 @@ Producers and consumers wait on the same queue but for different conditions, and
 生产者和消费者在同一个队列上等待不同的条件，而 signal() 不能指定唤醒谁。是否发生取决于调度，所以我不认为每次运行都会出现。
 
 Verified result / 验证结果:
-Ran main-one-cv-while -p 1 -c 2 -m 1 -l 4 with timeout 15, 3 runs per string. String A (-P 0,0,0,0,0,0,1 -C 0,0,0,1,0,0,0:0,0,0,1,0,0,0, the example shown on the class slide) ended with exit=124 in 3/3 runs, that is, the program hung until the timeout. String B (-P 0,0,0,0,0,1,0 and no consumer sleep, my own attempt) ended with exit=0 in 3/3 runs, so it did not cause a problem. One run of string A with -v finished normally (exit=0, data/q9_A_v_finished.txt): printing changes the timing, so whether the hang happens depends on the scheduling. Outputs: data/q9_A.txt, data/q9_B.txt.
-用 timeout 15 运行 main-one-cv-while -p 1 -c 2 -m 1 -l 4，每个字符串 3 次。字符串 A（-P 0,0,0,0,0,0,1 -C 0,0,0,1,0,0,0:0,0,0,1,0,0,0，即课堂幻灯片上的例子）3 次都以 exit=124 结束，也就是程序一直挂起到超时。字符串 B（-P 0,0,0,0,0,1,0，消费者不睡眠，是我自己的尝试）3 次都以 exit=0 结束，没有引起问题。字符串 A 加 -v 的一次运行正常结束（exit=0，data/q9_A_v_finished.txt）：打印改变了时间，所以挂起是否发生取决于调度。输出：data/q9_A.txt、data/q9_B.txt。
+Ran main-one-cv-while -p 1 -c 2 -m 1 -l 4 with timeout 15. String A (-P 0,0,0,0,0,0,1 -C 0,0,0,1,0,0,0:0,0,0,1,0,0,0, the example on the class slide): 3/3 runs hung without -v (exit=124, data/q9_A.txt), and 4 of 6 runs hung with -v (exit=124 in runs 3 to 6, exit=0 in runs 1 and 2, data/q9_v1.txt to q9_v6.txt). String B (-P 0,0,0,0,0,1,0, my own attempt, no consumer sleep): 3/3 runs finished with exit=0 (data/q9_B.txt), so it did not cause a problem. In the hung trace data/q9_v3.txt, the last lines show that main added an end-of-stream marker, one consumer was woken, took it (c4) and signalled (c5), and then the other consumer was woken (c3), found the buffer empty and went back to sleep (c2). The trace ends there with no "Consumer consumption" summary. [check: only one "added end-of-stream" line in the hung trace, two in the finished one]
+用 timeout 15 运行 main-one-cv-while -p 1 -c 2 -m 1 -l 4。字符串 A（-P 0,0,0,0,0,0,1 -C 0,0,0,1,0,0,0:0,0,0,1,0,0,0，课堂幻灯片上的例子）：不加 -v 时 3/3 次挂起（exit=124，data/q9_A.txt），加 -v 时 6 次中有 4 次挂起（第 3 到 6 次 exit=124，第 1、2 次 exit=0，data/q9_v1.txt 到 q9_v6.txt）。字符串 B（-P 0,0,0,0,0,1,0，我自己的尝试，消费者不睡眠）：3/3 次以 exit=0 结束（data/q9_B.txt），没有引起问题。在挂起的 trace data/q9_v3.txt 里，最后几行显示：main 放入一个结束标记，一个消费者被唤醒，取走它（c4）并发信号（c5），然后另一个消费者被唤醒（c3），发现缓冲区为空又回去睡眠（c2）。trace 到此结束，没有 "Consumer consumption" 汇总。[核对：挂起的 trace 里只有一行 "added end-of-stream"，正常结束的有两行]
+
+
+Analysis / 分析:
+The prediction was correct: some sleep strings make the program hang, and not every run does (2 of 6 verbose runs finished). The mechanism is the "main" variant I mentioned in the prediction. Producers, consumers and main wait on the same condition variable but for different conditions, and signal() does not choose whom to wake. When the consumer signalled after taking the marker, the wakeup went to the other consumer instead of main, which was waiting to add the second marker. That consumer found the buffer empty and slept again, and main was never woken, so every thread that could make progress was asleep. This is the chapter's "which thread does signal wake" problem. The fix is two condition variables (empty and fill), so that a consumer can only wake the producer side and vice versa. With a single slot and one producer plus one consumer (Q8) this cannot happen, because only one kind of thread can be waiting. The hang depends on timing: printing the trace (-v) changed how often it happened. String B did not hang, so not every sleep string works.
+预测正确：某些睡眠字符串会使程序挂起，而且不是每次运行都会（带 -v 的 6 次中有 2 次正常结束）。机制就是我在预测里提到的"main"那一种。生产者、消费者和 main 在同一个条件变量上等待不同的条件，而 signal() 不能指定唤醒谁。消费者取走结束标记后发信号，唤醒的是另一个消费者，而不是正等着放第二个标记的 main。那个消费者发现缓冲区为空又睡了，main 一直没被唤醒，于是所有能继续运行的线程都在睡眠。这就是本章讲的"signal 唤醒的是哪个线程"问题。解决办法是用两个条件变量（empty 和 fill），让消费者只能唤醒生产者一侧，反之亦然。缓冲区只有一个槽位、一个生产者加一个消费者时（Q8）不会发生，因为任何时刻只有一类线程在等待。挂起与时序有关：打印 trace（-v）改变了发生的频率。字符串 B 没有挂起，所以并不是每个睡眠字符串都有效。
 
 ## Q10: main-two-cvs-if, 1 consumer vs 2 consumers
 
@@ -121,10 +126,12 @@ With if, a woken thread does not re-check the condition, so under Mesa semantics
 用 if 时，被唤醒的线程不再检查条件，而在 Mesa 语义下，另一个线程可以在发信号和唤醒之间改变状态。只有一个生产者和一个消费者时，没有同类的另一个线程会这么做。
 
 Verified result / 验证结果:
-(运行之后再填)
+One consumer (-p 1 -c 1 -m 1 -l 2 -P 1,2,0,0,0,0,0 with consumer strings 0,0,0,0,0,0,0 / 2,0,0,0,0,0,0 / 0,0,0,1,0,0,0): all 3 runs ended with exit=0 (data/q10_1c.txt). Two consumers (-p 1 -c 2 -m 1 -l 1 -P 1,2,0,0,0,0,0 -C 0,0,0,0,0,0,0:2,0,0,0,0,0,0): exit=1 with "error: tried to get an empty buffer" (data/q10_fail.txt); repeated 10 times it failed <N> times.
+一个消费者（-p 1 -c 1 -m 1 -l 2 -P 1,2,0,0,0,0,0，消费者字符串分别为 0,0,0,0,0,0,0 / 2,0,0,0,0,0,0 / 0,0,0,1,0,0,0）：3 次都以 exit=0 结束（data/q10_1c.txt）。两个消费者（-p 1 -c 2 -m 1 -l 1 -P 1,2,0,0,0,0,0 -C 0,0,0,0,0,0,0:2,0,0,0,0,0,0）：exit=1，错误信息为 "error: tried to get an empty buffer"（data/q10_fail.txt）；重复 10 次，失败了 <N> 次。
 
 Analysis / 分析:
-(运行之后再填)
+The prediction was correct: no failure with one consumer, and the empty-buffer error with two. In main-two-cvs-if.c the checks at lines 44 and 60 are if, not while. With if, a woken thread goes straight to do_get() without re-checking num_full. Under Mesa semantics, between the signal and the moment the woken thread runs, the other consumer can take the item, so the woken consumer gets from an empty buffer. With one consumer nobody else can take the item, so the if happens to be enough. The two condition variables fix the "wrong kind of thread is woken" problem but not this one: only the while loop re-check does.
+预测正确：一个消费者没有失败，两个消费者出现了空缓冲区错误。main-two-cvs-if.c 第 44 行和第 60 行的检查是 if，不是 while。用 if 时，被唤醒的线程不重新检查 num_full，直接调用 do_get()。在 Mesa 语义下，从发信号到被唤醒的线程运行之间，另一个消费者可以先取走数据，被唤醒的消费者就会从空缓冲区取数据。只有一个消费者时没人能抢走数据，所以 if 碰巧够用。两个条件变量解决的是"唤醒了错误类型的线程"，解决不了这个问题，只有 while 重新检查才行。
 
 ## Q11: main-two-cvs-while-extra-unlock, -p 2 -c 2 -m 2 -l 2000
 
