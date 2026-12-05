@@ -11,10 +11,12 @@ The initial value must be 0: sem_wait decrements the value and sleeps only if th
 初始值必须是 0：sem_wait 先把值减 1，结果为负才睡眠，所以初始值为 1 时父线程会直接通过而不等待。初始值为 0 时，父线程睡眠到子线程 sem_post 为止。如果子线程先运行并在父线程 wait 之前就 post，值已经是 1，父线程的 wait 立刻返回：与条件变量的信号不同，信号量会"记住"这次 post，所以不需要另外的状态变量。
 
 Verified result / 验证结果:
-(运行之后再填)
+With sleep(1) added at the start of child(): without a semaphore (data/q1_before.txt) only "parent: begin" and "parent: end" were printed and "child" never appeared. With Sem_init(&s, 0), Sem_post(&s) in the child and Sem_wait(&s) in the parent (data/q1_after.txt) the output was parent: begin, child, parent: end. Five more runs printed the same order every time.
+在 child() 开头加了 sleep(1) 的情况下：没有信号量时（data/q1_before.txt）只打印了 "parent: begin" 和 "parent: end"，"child" 没有出现。加上 Sem_init(&s, 0)、子线程里的 Sem_post(&s) 和父线程里的 Sem_wait(&s) 之后（data/q1_after.txt），输出是 parent: begin、child、parent: end。另外 5 次运行每次的顺序都相同。
 
 Analysis / 分析:
-(运行之后再填)
+The prediction was correct. Without the semaphore the parent does not wait: it returns from main while the child is still sleeping, and the process ends before the child prints. With the semaphore initialised to 0, sem_wait in the parent has to wait until the child calls sem_post, so "parent: end" always comes after "child". The semaphore is used for ordering, and its value (0 = "child not done yet", 1 = "child done") plays the role of the state variable that a condition variable needs. I did not test the case where the child posts before the parent waits; that is argued by reasoning only: the value is then already 1, so the parent's sem_wait returns at once.
+预测正确。没有信号量时父线程不等待：它在子线程还在睡眠时就从 main 返回，进程在子线程打印之前就结束了。信号量初始值为 0 时，父线程的 sem_wait 要等到子线程调用 sem_post 才能返回，所以 "parent: end" 总在 "child" 之后。这里信号量用于排序，它的值（0 表示"子线程还没完成"，1 表示"已完成"）起到了条件变量所需的状态变量的作用。子线程先于父线程 wait 就 post 的情况我没有测试，只是推理得出：这时值已经是 1，所以父线程的 sem_wait 立刻返回。
 
 ## Q2: rendezvous.c
 

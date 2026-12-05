@@ -1,0 +1,6 @@
+parent: begin
+child 1: before
+child 2: before
+child 2: after
+child 1: after
+parent: end
