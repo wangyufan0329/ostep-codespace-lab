@@ -29,10 +29,12 @@ Each thread first announces "I have arrived" on its own semaphore, and then wait
 每个线程先在自己的信号量上宣布"我到了"，再等待对方的宣布。顺序很重要：如果两个线程都先 wait，线程 1 会在 s2 上睡眠、线程 2 会在 s1 上睡眠，谁也不会 post，形成死锁。先 post 是安全的，因为即使对方还没 wait，信号量也会记住这次 post。
 
 Verified result / 验证结果:
-(运行之后再填)
+After adding Sem_init(&s1, 0) and Sem_init(&s2, 0) in main, "Sem_post(&s1); Sem_wait(&s2);" in child_1 and "Sem_post(&s2); Sem_wait(&s1);" in child_2: in 5 runs both "before" lines were printed before both "after" lines. The order of the two "before" lines changed (child 1 first in 4 runs, child 2 first in 1 run). An automatic check over 50 runs found no violation (data/q2.txt shows one run). Experiments: (a) child 1 sleeps 1 s at its start (data/q2_late.txt): child 2: before, child 1: before, child 1: after, child 2: after, so child 2 waited for the late child 1. (b) With wait and post swapped in both children (data/q2_dead.txt): "parent: begin", the two "before" lines, then the program hung and was killed by timeout 3 (exit=124).
+在 main 里加入 Sem_init(&s1, 0) 和 Sem_init(&s2, 0)，child_1 里加 "Sem_post(&s1); Sem_wait(&s2);"，child_2 里加 "Sem_post(&s2); Sem_wait(&s1);" 之后：5 次运行中两条 "before" 都在两条 "after" 之前打印。两条 "before" 的顺序会变（4 次是线程 1 在前，1 次是线程 2 在前）。50 次自动检查没有发现违反（data/q2.txt 是其中一次）。实验：(a) 线程 1 一开始睡 1 秒（data/q2_late.txt）：child 2: before、child 1: before、child 1: after、child 2: after，说明线程 2 等待了晚到的线程 1。(b) 两个线程里把 wait 和 post 对调（data/q2_dead.txt）：打印了 "parent: begin" 和两条 "before"，然后程序卡住，被 timeout 3 杀掉（exit=124）。
 
 Analysis / 分析:
-(运行之后再填)
+The prediction was correct. Each thread first posts its own semaphore ("I have arrived") and then waits on the other's, and both semaphores start at 0, so neither thread can print "after" before the other has printed "before". The swapped version shows why the order matters: if both threads wait first, child 1 sleeps on s2 and child 2 sleeps on s1, and each is waiting for a post that only the other could make, so the program deadlocks. Posting first is safe because a semaphore remembers the post even if the other thread has not waited yet. In my five runs "child 2: after" was always printed before "child 1: after"; the program does not guarantee any order between the two "after" lines, and I did not investigate why this happened.
+预测正确。每个线程先对自己的信号量 post（"我到了"），再对对方的信号量 wait，两个信号量初始值都是 0，所以任何一个线程都不可能在对方打印 "before" 之前打印 "after"。对调的版本说明了顺序为什么重要：如果两个线程都先 wait，线程 1 睡在 s2 上，线程 2 睡在 s1 上，各自等待只有对方才能做的 post，程序死锁。先 post 是安全的，因为即使对方还没有 wait，信号量也会记住这次 post。在我的 5 次运行里，"child 2: after" 总是在 "child 1: after" 之前打印；程序不保证两条 "after" 之间的顺序，我也没有研究为什么会这样。
 
 ## Q3: barrier.c
 
@@ -45,7 +47,17 @@ The first N-1 threads block on the turnstile (value 0). The last thread posts it
 前 N-1 个线程在闸门（值为 0）上阻塞。最后一个线程对它 post，于是一个等待的线程被唤醒，这个线程再 post 一次放行下一个，线程们就像链条一样一个接一个通过。互斥量是必须的，因为 count++ 和比较是临界区；"我是不是最后一个"的判断放在互斥量里面，这样用到的是正确的值。这个屏障只能用一次：所有线程通过后，闸门的值停在 1。
 
 Verified result / 验证结果:
-(运行之后再填)
+barrier.c uses an integer count, a mutex semaphore (initial 1) and a turnstile semaphore (initial 0). ./barrier 4, ./barrier 8 and ./barrier 1 (data/q3_n4.txt, q3_n8.txt, q3_n1.txt): all "before" lines were printed before any "after" line; the order inside each group was not fixed (for N=4 the "after" order was 3, 1, 2, 0; for N=8 it was 7, 0, 2, 3, 4, 5, 6, 1). N=1 finished without hanging. An automatic check over 50 runs of ./barrier 4 found no violation. My first "late arrival" experiment (data/q3_late_sleep_after_before.txt) put the sleep after the "before" line, so it did not delay the "before" messages and shows nothing about waiting; its "before" order (3, 0, 1, 2) also differed from my prediction (0, 1, 2, 3).
+barrier.c 用了一个整数 count、一个互斥信号量（初始 1）和一个闸门信号量（初始 0）。./barrier 4、./barrier 8 和 ./barrier 1（data/q3_n4.txt、q3_n8.txt、q3_n1.txt）：所有 "before" 都在任何 "after" 之前打印；每一组内部的顺序不固定（N=4 时 "after" 的顺序是 3、1、2、0；N=8 时是 7、0、2、3、4、5、6、1）。N=1 没有卡住。对 ./barrier 4 的 50 次自动检查没有发现违反。我第一次做的"晚到"实验（data/q3_late_sleep_after_before.txt）把 sleep 放在了 "before" 这一行之后，所以并没有推迟 "before" 的输出，说明不了等待；它的 "before" 顺序（3、0、1、2）也和我的预测（0、1、2、3）不同。
 
 Analysis / 分析:
+The prediction was correct. The first N-1 threads that reach the barrier increment count under the mutex and then block on the turnstile, which starts closed (0). The last thread sees count == N and posts the turnstile; the woken thread passes and posts it again for the next one, so the threads go through one after another. Because no thread can pass until the last one has arrived, no "after" can be printed before all "before" lines. The mutex semaphore is needed because count++ and the comparison form a critical section; I compute the "am I the last" flag inside the mutex so the comparison uses the right value. This barrier works only once: after everybody has passed, the turnstile stays at 1 and count stays at N, so a second round would let threads through without waiting. I did not test reuse; that is reasoning only. The sleep experiment I designed first was wrong (see the verified result), and I redid it below.
+预测正确。最先到达屏障的 N-1 个线程在互斥量保护下给 count 加 1，然后在初始为关闭（0）的闸门上阻塞。最后一个线程发现 count == N，对闸门 post；被唤醒的线程通过后再 post 一次放行下一个，线程就一个接一个地通过。因为最后一个线程到达之前没有线程能通过，所以任何 "after" 都不可能出现在所有 "before" 之前。互斥信号量是必需的，因为 count++ 和比较构成临界区；我把"我是不是最后一个"的标志放在互斥量里面计算，这样比较用的是正确的值。这个屏障只能用一次：所有线程通过之后，闸门停在 1，count 停在 N，第二轮会让线程不等待就通过。我没有测试重复使用，这只是推理。我最先设计的睡眠实验是错的（见验证结果），在下面重做了。
+
+Extra experiment (late arrival) / 补充实验（晚到）:
+Prediction / 预测:
+If thread i sleeps i seconds before its "before" message, the "before" lines appear at about 0, 1, 2 and 3 seconds (child 0, 1, 2, 3 in that order), and all four "after" lines appear at about the 3-second mark, together with "child 3: before", because the barrier opens only when the last thread arrives.
+如果线程 i 在打印 "before" 之前睡 i 秒，"before" 会大约在第 0、1、2、3 秒出现（按 child 0、1、2、3 的顺序），而四条 "after" 都在大约第 3 秒出现，与 "child 3: before" 同时，因为只有最后一个线程到达时屏障才会打开。
+
+Verified result / 验证结果:
 (运行之后再填)
