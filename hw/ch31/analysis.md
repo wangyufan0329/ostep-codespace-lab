@@ -60,4 +60,5 @@ If thread i sleeps i seconds before its "before" message, the "before" lines app
 如果线程 i 在打印 "before" 之前睡 i 秒，"before" 会大约在第 0、1、2、3 秒出现（按 child 0、1、2、3 的顺序），而四条 "after" 都在大约第 3 秒出现，与 "child 3: before" 同时，因为只有最后一个线程到达时屏障才会打开。
 
 Verified result / 验证结果:
-(运行之后再填)
+I ran a copy of barrier.c with sleep(t->thread_id) at the start of child(), so thread i reaches its "before" message i seconds late (data/q3_late.txt, with timestamps). child 0: before at 06:54:19, child 1: before at :20, child 2: before at :21, child 3: before at :22; then the four "after" lines (order 3, 0, 1, 2) and "parent: end" all at :22. No thread passed the barrier until the last one had arrived, and all "after" lines came in the same second as "child 3: before". The prediction was correct.
+我运行了一份在 child() 开头加了 sleep(t->thread_id) 的 barrier.c 副本，所以线程 i 晚 i 秒才打印 "before"（data/q3_late.txt，带时间戳）。child 0: before 在 06:54:19，child 1: before 在 :20，child 2: before 在 :21，child 3: before 在 :22；然后四条 "after"（顺序 3、0、1、2）和 "parent: end" 全部在 :22。最后一个线程到达之前没有线程通过屏障，所有 "after" 与 "child 3: before" 在同一秒内出现。预测正确。
