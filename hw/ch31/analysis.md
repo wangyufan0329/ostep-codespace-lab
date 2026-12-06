@@ -96,3 +96,19 @@ Verified result / 验证结果:
 
 Analysis / 分析:
 (运行之后再填)
+
+## Q6: mutex-nostarve.c
+
+Prediction / 预测:
+(a) With the ticket mutex, ./mutex-nostarve N L ends with exit code 0, "counter" equals N x L, and "grants" equals N x L. (b) The mutex is granted in exactly the order of the tickets: the assertion m.serving == grants, checked inside the critical section on every acquisition, never fails. (c) Without the mutex (a copy with the acquire and release calls and the assertion removed), the counter is smaller than N x L, but this is not guaranteed in every run.
+(a) 使用取号互斥量时，./mutex-nostarve N L 以退出码 0 结束，"counter" 等于 N x L，"grants" 也等于 N x L。(b) 互斥量严格按照取号顺序授予：每次获取互斥量后在临界区里检查的断言 m.serving == grants 永远不会失败。(c) 没有互斥量时（去掉 acquire、release 调用和断言的副本），counter 小于 N x L，但不保证每次都出现。
+
+Reasoning / 推理:
+Each thread takes a ticket number t under a guard semaphore and then waits on its own semaphore slot[t % NS_MAX]. Only slot 0 starts at 1, so ticket 0 enters at once. The holder releases by posting the slot of the next ticket, serving + 1, so the order of entry is fixed by the ticket numbers and does not depend on which waiting thread the semaphore implementation would wake up. No starvation: a thread with ticket t has only the tickets before t ahead of it, and since every thread holds at most one ticket, there are at most N - 1 of them; each of those threads gets the mutex once and releases it. If the next ticket's thread has not even arrived, the post is remembered by the semaphore (value 1), so a late thread passes at once. The ring has NS_MAX slots, which is enough as long as there are at most NS_MAX threads.
+每个线程在 guard 信号量保护下取一个号码 t，然后在自己的信号量 slot[t % NS_MAX] 上等待。只有 slot 0 初始为 1，所以 0 号票立刻进入。持有者释放时对下一个号码 serving + 1 的 slot 做 post，所以进入的顺序由号码决定，不取决于信号量的实现唤醒哪个等待线程。不会饿死：持有 t 号票的线程前面只有比 t 小的票，而每个线程最多持有一张票，所以最多有 N - 1 个；这些线程各自获得一次互斥量并释放。如果下一个号码的线程还没到，post 会被信号量记住（值为 1），所以晚到的线程直接通过。环有 NS_MAX 个槽位，只要线程数不超过 NS_MAX 就够用。
+
+Verified result / 验证结果:
+(运行之后再填)
+
+Analysis / 分析:
+(运行之后再填)

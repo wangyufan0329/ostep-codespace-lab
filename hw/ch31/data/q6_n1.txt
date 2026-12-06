@@ -1,0 +1,3 @@
+parent: begin
+counter = 1000 (expected 1000), grants = 1000
+parent: end

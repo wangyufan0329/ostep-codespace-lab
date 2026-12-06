@@ -1,0 +1,3 @@
+counter = 400000 (expected 400000), grants = 400000
+counter = 400000 (expected 400000), grants = 400000
+counter = 352190 (expected 400000), grants = 313187
