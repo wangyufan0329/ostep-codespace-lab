@@ -62,3 +62,19 @@ If thread i sleeps i seconds before its "before" message, the "before" lines app
 Verified result / 验证结果:
 I ran a copy of barrier.c with sleep(t->thread_id) at the start of child(), so thread i reaches its "before" message i seconds late (data/q3_late.txt, with timestamps). child 0: before at 06:54:19, child 1: before at :20, child 2: before at :21, child 3: before at :22; then the four "after" lines (order 3, 0, 1, 2) and "parent: end" all at :22. No thread passed the barrier until the last one had arrived, and all "after" lines came in the same second as "child 3: before". The prediction was correct.
 我运行了一份在 child() 开头加了 sleep(t->thread_id) 的 barrier.c 副本，所以线程 i 晚 i 秒才打印 "before"（data/q3_late.txt，带时间戳）。child 0: before 在 06:54:19，child 1: before 在 :20，child 2: before 在 :21，child 3: before 在 :22；然后四条 "after"（顺序 3、0、1、2）和 "parent: end" 全部在 :22。最后一个线程到达之前没有线程通过屏障，所有 "after" 与 "child 3: before" 在同一秒内出现。预测正确。
+
+## Q4: reader-writer.c (basic reader-writer lock) and starvation
+
+Prediction / 预测:
+(a) With the empty skeleton there is no mutual exclusion, so two writers can run value++ at the same time and "end: value" may be smaller than num_writers x loops (for ./reader-writer 2 4 100000, smaller than 400000), but this is not guaranteed in every run. (b) With the lock, "end: value" always equals num_writers x loops, and the values printed in the whole output ("read N" and "write N") never go down, because no reader can be inside while a writer changes value. (c) Starvation: if the readers overlap in time so that at least one reader always holds the lock, the writer cannot get in until all readers have finished, so the first "write" line appears after all "read" lines.
+(a) 空骨架没有互斥，两个写者可能同时执行 value++，所以 "end: value" 可能小于 写者数 x 循环数（./reader-writer 2 4 100000 时小于 400000），但不保证每次都出现。(b) 加上锁之后，"end: value" 总是等于 写者数 x 循环数，整个输出里打印的值（"read N" 和 "write N"）永远不会减小，因为写者修改 value 时不可能有读者在里面。(c) 饿死：如果读者在时间上相互重叠，使得总有读者持有锁，写者在所有读者结束之前都进不去，所以第一条 "write" 出现在所有 "read" 之后。
+
+Reasoning / 推理:
+The lock semaphore protects the readers counter; writelock is a binary semaphore that is held by one writer, or by the group of readers as a whole. The first reader takes writelock and the last reader releases it, so readers can share the lock but a writer needs it alone. A writer that is waiting does not stop new readers from coming in, which is why readers can starve a writer (this is what Q5 fixes).
+lock 信号量保护读者计数；writelock 是二值信号量，由一个写者持有，或者由读者作为一个整体持有。第一个读者获取 writelock，最后一个读者释放它，所以读者可以共享，写者必须独占。正在等待的写者不会阻止新的读者进入，所以读者可能饿死写者（Q5 要解决的就是这一点）。
+
+Verified result / 验证结果:
+(运行之后再填)
+
+Analysis / 分析:
+(运行之后再填)
