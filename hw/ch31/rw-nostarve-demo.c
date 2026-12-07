@@ -1,4 +1,4 @@
-]633;E;sed -n '1,/Don.t change the code below/p' $H/reader-writer-nostarve.c;c55d47d1-b4c2-40f9-bb43-584a47c147ef]633;C#include <stdio.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include "common_threads.h"
