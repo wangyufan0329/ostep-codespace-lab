@@ -1,0 +1,5 @@
+-n 1 -l 1000: 0/20 deadlocked
+-n 2 -l 1000: 19/20 deadlocked
+-n 3 -l 1000: 20/20 deadlocked
+-n 4 -l 1000: 19/20 deadlocked
+-n 8 -l 1000: 20/20 deadlocked
