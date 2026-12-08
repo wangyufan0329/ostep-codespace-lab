@@ -96,8 +96,8 @@ Verified result / 验证结果:
 Analysis / 分析:
 (b) was correct: with one thread there are no retries. (c) was correct in direction, the retries grow quickly with the threads (n=8 has about 15 times the retries of n=2), but I predicted "few" for n=2, and 776740 retries for 200000 calls is about 4 per call, which is not few. (d) was only partly correct: I predicted that try-wait is about as fast as global-order for n=2, but it was 1.8 to 2.0 times slower; for n=4 I predicted "clearly slower" and it was about 1.3 times slower, less than I expected; with -p it was as fast as global-order, as predicted. Why it is slower, from the code: when the second trylock fails, the thread unlocks the first lock and starts again, so it burns CPU time spinning instead of sleeping, and every retry repeats work. No run hung, so I did not see a livelock, although the code allows one in principle. The Retries counter is incremented without a lock, so the printed number may be a little too low; I did not test that. (a) The first trylock: see the experiment below.
 (b) 正确：一个线程时没有重试。(c) 方向正确，重试随线程数快速增长（n=8 的重试次数约是 n=2 的 15 倍），但我预测 n=2 时"很少"，而 200000 次调用有 776740 次重试，约每次调用 4 次，并不少。(d) 只有一部分正确：我预测 n=2 时 try-wait 与 global-order 差不多快，实际慢了 1.8 到 2.0 倍；n=4 时我预测"明显更慢"，实际约慢 1.3 倍，比我预想的少；加 -p 时与 global-order 一样快，和预测相同。慢的原因，从代码看：第二次 trylock 失败时，线程放掉第一把锁再重新开始，所以它是在空转烧 CPU 而不是睡眠，而且每次重试都要重复工作。没有运行卡住，所以我没有看到活锁，尽管代码在原则上允许。Retries 计数器是在没有锁的情况下加 1 的，所以打印出的数字可能略微偏低；我没有测试这一点。(a) 第一次 trylock：见下面的实验。
-Experiment (a): I made a copy in which the first trylock (lines 16 to 18) is replaced by a plain pthread_mutex_lock(&v_dst->lock) (data/q7_lock_variant.txt not saved, the exit codes of -n 2, 4 and 8 with -l 100000 -d were all 0 and none hung). So the first trylock is not needed for correctness, as predicted.
-实验 (a)：我做了一份副本，把第一次 trylock（第 16 到 18 行）换成普通的 pthread_mutex_lock(&v_dst->lock)（没有保存文件，-n 2、4、8 加 -l 100000 -d 的退出码全是 0，没有卡住）。所以第一次 trylock 对正确性不是必需的，与预测相同。
+Experiment (a): I made a copy in which the first trylock (lines 16 to 18) is replaced by a plain pthread_mutex_lock(&v_dst->lock) (no separate data file saved; for -n 2, 4, and 8 with -l 100000 -d, retries were 4418, 332447, and 5500676, times were 0.04, 0.18, and 0.46 s, and all exit codes were 0 with no hang). So the first trylock is not needed for correctness, as predicted.
+实验 (a)：我做了一份副本，把第一次 trylock（第 16 到 18 行）换成普通的 pthread_mutex_lock(&v_dst->lock)（未单独保存数据文件；在 -n 2、4、8 加 -l 100000 -d 下，重试次数分别为 4418、332447、5500676，耗时分别为 0.04、0.18、0.46 秒，退出码全为 0 且没有卡住）。所以第一次 trylock 对正确性不是必需的，与预测相同。
 
 ## Q8: vector-avoid-hold-and-wait.c
 
@@ -128,10 +128,12 @@ An atomic instruction protects one memory location. The addition of a whole vect
 一条原子指令只保护一个内存位置。整个向量的加法涉及许多位置，基于锁的版本把它们作为一个临界区；而这里根本没有临界区，只有许多个小的原子步骤。
 
 Verified result / 验证结果:
-(运行之后再填)
+See data/q9_mixed.txt (enabled vector_print in main-common.c): in 5000 runs of -n 2 -l 1 -d, vector-nolock produced a non-uniform v[1] in 16 of 5000 runs, whereas vector-global-order produced a non-uniform v[1] in 0 of 5000 runs.
+见 data/q9_mixed.txt（在 main-common.c 中启用 vector_print）：在 -n 2 -l 1 -d 的 5000 次运行中，vector-nolock 有 16 次产生了不均匀的 v[1]，而 vector-global-order 有 0 次不均匀。
 
 Analysis / 分析:
-(运行之后再填)
+My main prediction was right: vector-nolock does not have the same semantics as the lock-based versions, because individual atomic element updates (lock; xaddl) allow two threads running v0 += v1 and v1 += v0 to interleave mid-vector, producing a mixed state impossible under any serial order. However, my frequency guess in the experiment prediction was slightly too low: I expected 0 to a few non-uniform runs, and actually saw 16 out of 5000 (about 0.32%), showing that thread overlap on a 2-vCPU machine happens more often than I assumed.
+我的核心预测是正确的：vector-nolock 的语义与基于锁的版本并不相同，因为单个元素的原子更新（lock; xaddl）允许同时执行 v0 += v1 和 v1 += v0 的两个线程在向量更新到一半时交错，产生任何串行顺序下都不可能出现的混合状态。不过我在实验预测中对频率的估计偏低：我预计 0 到几次不均匀，实际 5000 次中出现了 16 次（约 0.32%），说明在 2 vCPU 机器上两线程重叠执行的概率比我预想的更高。
 
 Experiment prediction / 实验预测:
 In 5000 runs of ./vector-nolock -n 2 -l 1 -d (vectors printed with vector_print), the second vector (all 1 at the start) is uniform in nearly all runs, because thread 0 will usually finish its 100 additions before thread 1 even starts; I expect 0 to a few runs where it is not uniform. If I see none, that does not show that the versions have the same semantics, only that the window is small. For vector-global-order I expect 0 non-uniform runs: the result must equal one of the two serial orders, v[1] all 2 or all 1.
