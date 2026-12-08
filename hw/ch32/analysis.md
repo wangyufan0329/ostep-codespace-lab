@@ -2,8 +2,8 @@
 ## Q1: vector-deadlock -n 2 -l 1 -v
 
 Explanation / 说明 (written after running and reading the code, so it is not a prediction):
-With -v, the program prints "->add(a, b)" when a thread enters vector_add and "<-add(a, b)" when it leaves; I take a and b to be the numbers of the two vectors (I did not read main-common.c to confirm). The lines of the second thread are indented, so the two threads can be told apart. Without -d, both threads call vector_add(0, 1) with the vectors in the same order, so there is nothing to deadlock on. In my run (data/q1_run1.txt) the output was: ->add(0, 1), <-add(0, 1), then the indented ->add(0, 1), <-add(0, 1). Five runs gave the same md5sum, so the output was identical every time. With one loop each, the work is so short that thread 0 seems to be finished before thread 1 starts, so the lines do not interleave (my interpretation, not measured).
-加 -v 后，线程进入 vector_add 时打印 "->add(a, b)"，离开时打印 "<-add(a, b)"；我理解 a、b 是两个向量的编号（没有读 main-common.c 去确认）。第二个线程的行有缩进，所以能分清两个线程。不加 -d 时，两个线程都以相同的顺序调用 vector_add(0, 1)，所以不会死锁。我的这次运行（data/q1_run1.txt）输出是：->add(0, 1)、<-add(0, 1)，然后是带缩进的 ->add(0, 1)、<-add(0, 1)。5 次运行的 md5sum 相同，所以输出每次都一样。每个线程只循环 1 次，工作量很小，线程 0 似乎在线程 1 开始之前就做完了，所以各行没有交错（这是我的解释，没有测量）。
+With -v, the program prints "->add(a, b)" when a thread enters vector_add and "<-add(a, b)" when it leaves; I take a and b to be the numbers of the two vectors (confirmed afterwards in main-common.c: print_info prints the numbers of the two vectors and indents the line by thread_id). The lines of the second thread are indented, so the two threads can be told apart. Without -d, both threads call vector_add(0, 1) with the vectors in the same order, so there is nothing to deadlock on. In my run (data/q1_run1.txt) the output was: ->add(0, 1), <-add(0, 1), then the indented ->add(0, 1), <-add(0, 1). Five runs gave the same md5sum, so the output was identical every time. With one loop each, the work is so short that thread 0 seems to be finished before thread 1 starts, so the lines do not interleave (my interpretation, not measured).
+加 -v 后，线程进入 vector_add 时打印 "->add(a, b)"，离开时打印 "<-add(a, b)"；我理解 a、b 是两个向量的编号（之后在 main-common.c 里确认了：print_info 打印两个向量的编号，并按线程编号缩进该行）。第二个线程的行有缩进，所以能分清两个线程。不加 -d 时，两个线程都以相同的顺序调用 vector_add(0, 1)，所以不会死锁。我的这次运行（data/q1_run1.txt）输出是：->add(0, 1)、<-add(0, 1)，然后是带缩进的 ->add(0, 1)、<-add(0, 1)。5 次运行的 md5sum 相同，所以输出每次都一样。每个线程只循环 1 次，工作量很小，线程 0 似乎在线程 1 开始之前就做完了，所以各行没有交错（这是我的解释，没有测量）。
 
 Addendum / 补充 (-l 100):
 Ten runs of ./vector-deadlock -n 2 -l 100 -v gave 5 different md5sums (counts 2, 1, 1, 5, 1), so with 100 loops the printed output is not the same from run to run, unlike -l 1, where five runs were identical. I take the difference to be the order in which the lines of the two threads are interleaved; I did not diff the outputs to confirm it.
@@ -66,10 +66,18 @@ Without -p all threads add to the same destination vector and read the same sour
 不加 -p 时，所有线程对同一个目标向量做加法，读同一个源向量，而每次加法在整个过程中都持有两把锁，所以线程是一个接一个运行的。加 -p 时每个线程有不同的锁，所以工作可以在 CPU 上真正同时运行。
 
 Verified result / 验证结果:
-(运行之后再填)
+Median of 5 runs of ./PROGRAM -t -n N [-p] -l L -d, in seconds (data/q5_10_times_100000.txt and q5_10_times_1000000.txt). The timer prints only two decimals, so 0.01 to 0.03 are coarse; the -l 1000000 numbers are more reliable.
+-l 100000, n=2 / n=2 -p / n=4 / n=4 -p: global-order 0.03 / 0.01 / 0.15 / 0.02; try-wait 0.06 / 0.01 / 0.20 / 0.02; avoid-hold-and-wait 0.03 / 0.01 / 0.05 / 0.02; nolock 0.14 / 0.03 / 0.26 / 0.06.
+-l 1000000, n=2 / n=2 -p / n=4 / n=4 -p: global-order 0.35 / 0.10 / 2.13 / 0.20; try-wait 0.62 / 0.11 / 2.70 / 0.20; avoid-hold-and-wait 0.62 / 0.11 / 0.40 / 0.24; nolock 1.70 / 0.30 / 2.60 / 0.59.
+For vector-global-order: -n 2 -l 100000 took 0.03 s and -l 1000000 took 0.35 s (about 12 times longer for 10 times the loops). With -n 4 (same vectors) it took 0.15 s and 2.13 s, 5 and 6 times the n=2 time. With -p: n=2 took 0.01 s and 0.10 s, n=4 took 0.02 s and 0.20 s, so -p made n=2 run 3.0 and 3.5 times faster and n=4 run 7.5 and 10.7 times faster.
+5 次运行的中位数，./程序 -t -n N [-p] -l L -d，单位秒（data/q5_10_times_100000.txt 和 q5_10_times_1000000.txt）。计时器只打印两位小数，所以 0.01 到 0.03 很粗糙；-l 1000000 的数字更可靠。
+-l 100000，n=2 / n=2 -p / n=4 / n=4 -p：global-order 0.03 / 0.01 / 0.15 / 0.02；try-wait 0.06 / 0.01 / 0.20 / 0.02；avoid-hold-and-wait 0.03 / 0.01 / 0.05 / 0.02；nolock 0.14 / 0.03 / 0.26 / 0.06。
+-l 1000000，n=2 / n=2 -p / n=4 / n=4 -p：global-order 0.35 / 0.10 / 2.13 / 0.20；try-wait 0.62 / 0.11 / 2.70 / 0.20；avoid-hold-and-wait 0.62 / 0.11 / 0.40 / 0.24；nolock 1.70 / 0.30 / 2.60 / 0.59。
+对 vector-global-order：-n 2 -l 100000 用了 0.03 秒，-l 1000000 用了 0.35 秒（循环多 10 倍，时间约为 12 倍）。-n 4（同样的向量）用了 0.15 秒和 2.13 秒，是 n=2 的 5 倍和 6 倍。加 -p：n=2 用了 0.01 秒和 0.10 秒，n=4 用了 0.02 秒和 0.20 秒，所以 -p 让 n=2 快了 3.0 和 3.5 倍，让 n=4 快了 7.5 和 10.7 倍。
 
 Analysis / 分析:
-(运行之后再填)
+Q5 and Q6 were mostly correct. Q5: the run takes far less than 1 s, and the time grows with the loops (about 12 times for n=2). For n=4 it grew about 14 times, more than the 10 times I predicted; I did not investigate why. With 4 threads on the same vectors the time was 5 to 6 times that of 2 threads, I had predicted about 2 times or more: the direction was right but the size was larger than the doubling of the work. A possible reason is the cost of the threads waiting for each other's locks (4 threads on, I assume, 2 CPUs: git reported 2 threads and I did not run nproc); I did not measure it. Q6: with -p each thread has its own two vectors, so no lock is shared, and the speed-up was 3 to 3.5 times for n=2 and 7.5 to 10.7 times for n=4, more than the "at least about 2 times" I predicted, which fits my note that a contended lock is slower than an uncontended one. With -p the n=4 time is about twice the n=2 time (0.20 s against 0.10 s), which fits 4 threads of work on 2 CPUs. I had read class slide 34 before I wrote the predictions, so they were not independent of it.
+Q5 和 Q6 大部分正确。Q5：运行远少于 1 秒，时间随循环增加而增长（n=2 时约 12 倍）。n=4 时增长了约 14 倍，比我预测的 10 倍多，我没有研究原因。4 个线程使用同样的向量时，时间是 2 个线程的 5 到 6 倍，我预测的是约 2 倍或更多：方向对，但幅度比工作量翻倍要大。可能的原因是线程互相等待对方的锁的开销（4 个线程跑在我认为是 2 个 CPU 上：git 显示 2 个线程，我没有运行 nproc）；我没有测量。Q6：加 -p 后每个线程有自己的两个向量，不共享任何锁，加速在 n=2 时是 3 到 3.5 倍，n=4 时是 7.5 到 10.7 倍，比我预测的"至少约 2 倍"更多，这与我之前写的"有竞争的锁比没有竞争的锁更慢"一致。加 -p 时 n=4 的时间约是 n=2 的 2 倍（0.20 秒对 0.10 秒），符合 4 个线程的工作跑在 2 个 CPU 上。我写预测之前已经看过课件第 34 页，所以预测并不独立于它。
 
 ## Q7: vector-try-wait.c
 
@@ -82,10 +90,14 @@ trylock never waits, so a thread never holds one lock while sleeping for another
 trylock 从不等待，所以线程不会在持有一把锁的同时睡眠等待另一把锁：打破了持有并等待的条件，不会死锁。代价是第二次 trylock 失败的线程要放弃第一把锁并重新开始，这浪费 CPU，最坏情况下线程会不断相互妨碍而没有进展（活锁）。
 
 Verified result / 验证结果:
-(运行之后再填)
+./vector-try-wait -n N -l 100000 -d, median of 5 runs (data/q7_retries.txt; the Retries and the Time values come from different runs, because Time needs -t): -n 1: 0 retries, 0.01 s; -n 2: 776740 retries, 0.06 s; -n 3: 1241972, 0.09 s; -n 4: 2126369, 0.22 s; -n 8: 11959504, 1.18 s. Divided by the number of vector_add calls (threads x loops), this is about 3.9, 4.1, 5.3 and 15.0 retries per call for n = 2, 3, 4, 8. An earlier single run with -n 2 gave 546744 retries and 0.05 s, so the count varies a lot between runs. Compared with vector-global-order (timing data in Q5-Q6): n=2: 0.06 against 0.03 s and 0.62 against 0.35 s (1.8 to 2.0 times slower); n=4: 0.20 against 0.15 s and 2.70 against 2.13 s (about 1.3 times slower); with -p the times were the same (0.01 and 0.01, 0.02 and 0.02, 0.11 and 0.10, 0.20 and 0.20). All measurements finished.
+./vector-try-wait -n N -l 100000 -d，5 次运行的中位数（data/q7_retries.txt；Retries 和 Time 来自不同的运行，因为 Time 需要 -t）：-n 1：0 次重试，0.01 秒；-n 2：776740 次，0.06 秒；-n 3：1241972，0.09 秒；-n 4：2126369，0.22 秒；-n 8：11959504，1.18 秒。除以 vector_add 的调用次数（线程数 x 循环数），n = 2、3、4、8 时大约是每次调用 3.9、4.1、5.3 和 15.0 次重试。之前 -n 2 的一次单独运行是 546744 次重试、0.05 秒，所以重试次数在不同运行之间变化很大。与 vector-global-order 相比（计时数据在 Q5-Q6 里）：n=2：0.06 对 0.03 秒，0.62 对 0.35 秒（慢 1.8 到 2.0 倍）；n=4：0.20 对 0.15 秒，2.70 对 2.13 秒（慢约 1.3 倍）；加 -p 时时间相同（0.01 对 0.01，0.02 对 0.02，0.11 对 0.10，0.20 对 0.20）。所有测量都正常结束。
 
 Analysis / 分析:
-(运行之后再填)
+(b) was correct: with one thread there are no retries. (c) was correct in direction, the retries grow quickly with the threads (n=8 has about 15 times the retries of n=2), but I predicted "few" for n=2, and 776740 retries for 200000 calls is about 4 per call, which is not few. (d) was only partly correct: I predicted that try-wait is about as fast as global-order for n=2, but it was 1.8 to 2.0 times slower; for n=4 I predicted "clearly slower" and it was about 1.3 times slower, less than I expected; with -p it was as fast as global-order, as predicted. Why it is slower, from the code: when the second trylock fails, the thread unlocks the first lock and starts again, so it burns CPU time spinning instead of sleeping, and every retry repeats work. No run hung, so I did not see a livelock, although the code allows one in principle. The Retries counter is incremented without a lock, so the printed number may be a little too low; I did not test that. (a) The first trylock: see the experiment below.
+(b) 正确：一个线程时没有重试。(c) 方向正确，重试随线程数快速增长（n=8 的重试次数约是 n=2 的 15 倍），但我预测 n=2 时"很少"，而 200000 次调用有 776740 次重试，约每次调用 4 次，并不少。(d) 只有一部分正确：我预测 n=2 时 try-wait 与 global-order 差不多快，实际慢了 1.8 到 2.0 倍；n=4 时我预测"明显更慢"，实际约慢 1.3 倍，比我预想的少；加 -p 时与 global-order 一样快，和预测相同。慢的原因，从代码看：第二次 trylock 失败时，线程放掉第一把锁再重新开始，所以它是在空转烧 CPU 而不是睡眠，而且每次重试都要重复工作。没有运行卡住，所以我没有看到活锁，尽管代码在原则上允许。Retries 计数器是在没有锁的情况下加 1 的，所以打印出的数字可能略微偏低；我没有测试这一点。(a) 第一次 trylock：见下面的实验。
+Experiment (a): I made a copy in which the first trylock (lines 16 to 18) is replaced by a plain pthread_mutex_lock(&v_dst->lock) (data/q7_lock_variant.txt not saved, the exit codes of -n 2, 4 and 8 with -l 100000 -d were all 0 and none hung). So the first trylock is not needed for correctness, as predicted.
+实验 (a)：我做了一份副本，把第一次 trylock（第 16 到 18 行）换成普通的 pthread_mutex_lock(&v_dst->lock)（没有保存文件，-n 2、4、8 加 -l 100000 -d 的退出码全是 0，没有卡住）。所以第一次 trylock 对正确性不是必需的，与预测相同。
 
 ## Q8: vector-avoid-hold-and-wait.c
 
@@ -98,10 +110,12 @@ The global lock is only held while the vector locks are being taken, not during 
 全局锁只在拿向量锁的时候持有，加法期间不持有，所以持有时间很短，但它被所有线程和所有调用共享，所以即使加了 -p，线程仍然会在这一个互斥量上相遇。
 
 Verified result / 验证结果:
-(运行之后再填)
+Timing data in Q5-Q6. Without -p, avoid-hold-and-wait against global-order: n=2: 0.03 against 0.03 s (-l 100000) and 0.62 against 0.35 s (-l 1000000); n=4: 0.05 against 0.15 s and 0.40 against 2.13 s, so it was 3 to 5.3 times faster than global-order. With -p: n=2: 0.01 and 0.11 s, the same as global-order (0.01 and 0.10); n=4: 0.02 and 0.24 s against 0.02 and 0.20 s. The speed-up from -p was, for avoid-hold-and-wait, 3.0 and 5.6 times (n=2) and 2.5 and 1.7 times (n=4); for global-order, 3.0 and 3.5 times (n=2) and 7.5 and 10.7 times (n=4).
+计时数据在 Q5-Q6 里。不加 -p 时，avoid-hold-and-wait 对 global-order：n=2：0.03 对 0.03 秒（-l 100000）和 0.62 对 0.35 秒（-l 1000000）；n=4：0.05 对 0.15 秒和 0.40 对 2.13 秒，所以它比 global-order 快 3 到 5.3 倍。加 -p：n=2：0.01 和 0.11 秒，与 global-order（0.01 和 0.10）相同；n=4：0.02 和 0.24 秒对 0.02 和 0.20 秒。-p 带来的提速，avoid-hold-and-wait 是 3.0 和 5.6 倍（n=2）、2.5 和 1.7 倍（n=4）；global-order 是 3.0 和 3.5 倍（n=2）、7.5 和 10.7 倍（n=4）。
 
 Analysis / 分析:
-(运行之后再填)
+My performance predictions were mostly wrong. I predicted that without -p it would be about as fast as global-order; this held for n=2 at -l 100000 only (at -l 1000000 it was 1.8 times slower), and for n=4 it was much faster (3 to 5.3 times). I predicted that with -p it would be clearly slower than global-order with -p; it was the same or at most 1.2 times slower (0.24 against 0.20 s), so the global lock cost much less than I expected. I predicted that -p would speed it up much less than it speeds up global-order, with less than 2 times at n=4: this held for n=4 (2.5 and 1.7 times against 7.5 and 10.7 times), but not for n=2, where the speed-up was the same or larger. I do not know why it is faster than global-order at n=4 without -p; one guess is that the global lock makes the threads queue up before they touch the vector locks, so fewer threads sleep and wake on the vector locks, but I did not test it. The main problems of this approach come from reasoning, not from my measurements: a thread must know all the locks it needs before it starts, which does not work well when a function does not know what the functions it calls will lock (encapsulation), and the global lock is shared by all threads and all calls, so it can become a bottleneck with many threads (in my data the loss was small).
+我对性能的预测大部分是错的。我预测不加 -p 时与 global-order 差不多快；只有 n=2、-l 100000 时成立（-l 1000000 时慢 1.8 倍），n=4 时它快得多（3 到 5.3 倍）。我预测加 -p 时明显比加了 -p 的 global-order 慢；实际是相同或最多慢 1.2 倍（0.24 对 0.20 秒），所以全局锁的代价比我预想的小得多。我预测 -p 对它的提速远小于对 global-order 的提速，n=4 时不到 2 倍：n=4 时成立（2.5 和 1.7 倍对 7.5 和 10.7 倍），n=2 时不成立，那里的提速相同或更大。我不知道为什么它在 n=4、不加 -p 时比 global-order 快；一个猜测是全局锁让线程在碰向量锁之前先排队，所以在向量锁上睡眠和唤醒的线程更少，但我没有测试。这种方法的主要问题来自推理，不是来自我的测量：线程必须在开始之前知道自己需要的所有锁，当一个函数不知道它调用的函数会锁什么时（封装问题）这很难做到；全局锁被所有线程和所有调用共享，线程多时可能成为瓶颈（在我的数据里损失很小）。
 
 ## Q9: vector-nolock.c
 
@@ -119,6 +133,10 @@ Verified result / 验证结果:
 Analysis / 分析:
 (运行之后再填)
 
+Experiment prediction / 实验预测:
+In 5000 runs of ./vector-nolock -n 2 -l 1 -d (vectors printed with vector_print), the second vector (all 1 at the start) is uniform in nearly all runs, because thread 0 will usually finish its 100 additions before thread 1 even starts; I expect 0 to a few runs where it is not uniform. If I see none, that does not show that the versions have the same semantics, only that the window is small. For vector-global-order I expect 0 non-uniform runs: the result must equal one of the two serial orders, v[1] all 2 or all 1.
+在 5000 次 ./vector-nolock -n 2 -l 1 -d 的运行中（用 vector_print 打印向量），第二个向量（开始时全是 1）在几乎所有运行中都是均匀的，因为线程 0 通常会在线程 1 还没开始时就做完它的 100 次加法；我预计有 0 到几次不均匀的运行。如果一次也没看到，并不能说明两个版本的语义相同，只能说明窗口很小。对于 vector-global-order，我预计 0 次不均匀：结果必须等于两种串行顺序之一，即 v[1] 全是 2 或全是 1。
+
 ## Q10: vector-nolock.c, performance
 
 Prediction / 预测:
@@ -130,7 +148,9 @@ A locked read-modify-write has to make sure no other CPU touches the same cache 
 带锁的读-改-写必须保证其他 CPU 不碰同一条缓存行，而当几个 CPU 不断写同一个向量时，缓存行在它们之间来回移动，很慢。
 
 Verified result / 验证结果:
-(运行之后再填)
+Timing data in Q5-Q6. Without -p, nolock took 0.14 s (n=2) and 0.26 s (n=4) at -l 100000 and 1.70 s (n=2) and 2.60 s (n=4) at -l 1000000. It was the slowest of the four versions in all cases but one: at n=4, -l 1000000, try-wait took 2.70 s (nolock 2.60 s, global-order 2.13 s). With -p, nolock took 0.03 s (n=2) and 0.06 s (n=4) at -l 100000 and 0.30 s and 0.59 s at -l 1000000; this is 4.3 to 5.7 times faster than without -p, but still about 3 times slower than global-order with -p (0.01, 0.02, 0.10 and 0.20 s).
+计时数据在 Q5-Q6 里。不加 -p 时，nolock 在 -l 100000 下 n=2 用了 0.14 秒、n=4 用了 0.26 秒，在 -l 1000000 下 n=2 用了 1.70 秒、n=4 用了 2.60 秒。在四个版本中，除了一种情况外它都是最慢的：n=4、-l 1000000 时 try-wait 用了 2.70 秒（nolock 2.60 秒，global-order 2.13 秒）。加 -p 时，nolock 在 -l 100000 下 n=2 用了 0.03 秒、n=4 用了 0.06 秒，在 -l 1000000 下是 0.30 秒和 0.59 秒；这比不加 -p 快 4.3 到 5.7 倍，但仍比加了 -p 的 global-order（0.01、0.02、0.10 和 0.20 秒）慢约 3 倍。
 
 Analysis / 分析:
-(运行之后再填)
+The prediction was correct: nolock is the slowest on shared vectors (the one exception, try-wait at n=4 with -l 1000000, is within 4 percent, which I would not count as a difference with a median of 5 runs), it gains a lot from -p, and it stays about 3 times slower than global-order with -p. So "no lock" does not mean "faster". One reason from the code: vector-header.h sets VECTOR_SIZE to 100 and vector-nolock.c does one locked instruction (lock; xaddl) per element, so 100 locked operations per vector_add, while the lock-based versions do only two or three lock operations and then plain additions. A second reason I expect, but did not test, is that when threads work on the same vectors, the cache lines move between the CPUs and every locked operation has to wait for them.
+预测正确：nolock 在共享向量上最慢（唯一的例外，n=4、-l 1000000 时的 try-wait，只差不到 4%，5 次运行的中位数下我不把它算作差别），它从 -p 中得益很多，加 -p 后仍比 global-order 慢约 3 倍。所以"没有锁"并不等于"更快"。从代码看的一个原因：vector-header.h 把 VECTOR_SIZE 设为 100，而 vector-nolock.c 对每个元素执行一条带锁指令（lock; xaddl），所以每次 vector_add 有 100 次带锁操作，而基于锁的版本只做两三次加锁操作，然后做普通加法。我预期但没有测试的第二个原因是：线程处理同样的向量时，缓存行在 CPU 之间来回移动，每次带锁操作都要等它们。
