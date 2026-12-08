@@ -1,0 +1,5 @@
+-n 1 -l 100000 -d: Retries = 0, Time = 0.01
+-n 2 -l 100000 -d: Retries = 776740, Time = 0.06
+-n 3 -l 100000 -d: Retries = 1241972, Time = 0.09
+-n 4 -l 100000 -d: Retries = 2126369, Time = 0.22
+-n 8 -l 100000 -d: Retries = 11959504, Time = 1.18

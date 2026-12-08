@@ -1,0 +1,16 @@
+vector-global-order -n 2 -l 1000000: 0.35
+vector-global-order -n 2 -p -l 1000000: 0.10
+vector-global-order -n 4 -l 1000000: 2.13
+vector-global-order -n 4 -p -l 1000000: 0.20
+vector-try-wait -n 2 -l 1000000: 0.62
+vector-try-wait -n 2 -p -l 1000000: 0.11
+vector-try-wait -n 4 -l 1000000: 2.70
+vector-try-wait -n 4 -p -l 1000000: 0.20
+vector-avoid-hold-and-wait -n 2 -l 1000000: 0.62
+vector-avoid-hold-and-wait -n 2 -p -l 1000000: 0.11
+vector-avoid-hold-and-wait -n 4 -l 1000000: 0.40
+vector-avoid-hold-and-wait -n 4 -p -l 1000000: 0.24
+vector-nolock -n 2 -l 1000000: 1.70
+vector-nolock -n 2 -p -l 1000000: 0.30
+vector-nolock -n 4 -l 1000000: 2.60
+vector-nolock -n 4 -p -l 1000000: 0.59
